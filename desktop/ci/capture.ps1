@@ -46,6 +46,7 @@ function Get-DarkRatio([System.Drawing.Bitmap]$b) {
     return @{ Ratio = $dark / $total; Colors = $colors.Count }
 }
 
+$logFile = Join-Path $env:LOCALAPPDATA 'LexairTunnelCommand\logs\desktop.log'
 $ratio = 0; $colorCount = 0; $waited = 0
 $deadline2 = (Get-Date).AddSeconds(60)
 do {
@@ -58,9 +59,11 @@ do {
     $bmp.Save((Join-Path (Get-Location) $Out), [System.Drawing.Imaging.ImageFormat]::Png)
     $g.Dispose(); $bmp.Dispose()
     $waited += 2
-} while ($ratio -lt 0.30 -and (Get-Date) -lt $deadline2)
+    $ready = (Test-Path $logFile) -and (Select-String -Path $logFile -Pattern 'UI lista' -Quiet)
+} while (-not ($ratio -ge 0.30 -and $ready) -and (Get-Date) -lt $deadline2)
 
 $proc.Kill()
 $pct = [math]::Round(100 * $ratio, 1)
 Write-Output "Captura guardada: $Out (${w}x${h}) tras ${waited} s. Pixeles oscuros de la UI: $pct%. Colores distintos: $colorCount"
+if (-not $ready) { throw "La interfaz no registro 'UI lista' tras ${waited} s (el estado no se pinto)." }
 if ($ratio -lt 0.30) { throw "La captura no muestra la interfaz tras ${waited} s (pixeles oscuros $pct%). Ventana en blanco o sin pintar." }

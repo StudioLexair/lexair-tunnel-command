@@ -88,8 +88,8 @@
   $('probe').onclick = () => run('probe_psiphon');
   $('on').onclick = () => run('set_tunnel', { enabled: true });
   $('off').onclick = () => run('set_tunnel', { enabled: false });
-  invoke('ui_ready').catch(() => {});
-  run('status');
+  // 'UI lista' se registra solo cuando el estado ya se ha pintado (la captura de CI depende de ello).
+  run('status').then(() => invoke('ui_ready')).catch(() => {});
 </script>
 </body>
 </html>
