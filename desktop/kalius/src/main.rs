@@ -170,5 +170,12 @@ fn main() -> eframe::Result<()> {
             .with_min_inner_size([760.0, 520.0]),
         ..Default::default()
     };
-    eframe::run_native("GM Kalius", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+    // Renderizado con wgpu (DirectX 12 en Windows, con respaldo por software). No depende de OpenGL 3.
+    let options = eframe::NativeOptions { renderer: eframe::Renderer::Wgpu, ..options };
+    let result = eframe::run_native("GM Kalius", options, Box::new(|cc| Ok(Box::new(App::new(cc)))));
+    // La app de Windows no tiene consola: el error de arranque se guarda en el registro.
+    if let Err(e) = &result {
+        ltc_core::log::EventLog::new(boot::log_path()).write("ERROR", &format!("No se pudo abrir la ventana: {e}"));
+    }
+    result
 }
