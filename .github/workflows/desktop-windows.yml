@@ -47,7 +47,9 @@ jobs:
       - name: Deteccion de Psiphon y red (informe JSON)
         shell: pwsh
         run: |
-          & desktop/app/src-tauri/target/release/ltc-desktop.exe --discover discover.json
+          # La app es de subsistema grafico: '&' no espera a que termine, por eso se usa Start-Process -Wait.
+          $p = Start-Process -FilePath desktop/app/src-tauri/target/release/ltc-desktop.exe -ArgumentList '--discover','discover.json' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "La deteccion termino con codigo $($p.ExitCode)." }
           if (-not (Test-Path discover.json)) { throw 'La deteccion no genero informe.' }
           Get-Content discover.json
 
