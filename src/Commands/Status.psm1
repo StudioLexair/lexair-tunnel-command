@@ -20,23 +20,36 @@ Proxy y Psiphon
   ltc proxy test               Prueba real de cada candidato (HTTP y SOCKS5)
   ltc proxy enable|disable --dry-run   Muestra el cambio previsto (sin modificar nada)
   ltc proxy restore            Lista restauraciones de proxy registradas
+  ltc proxy set-manual --http-proxy <127.0.0.1:p> [--socks-proxy <127.0.0.1:p>]
+  ltc proxy clear-manual       Quita el proxy manual (vuelve a la deteccion automatica)
 
 Aplicaciones
   ltc apps list | scan | inspect <id>
+  ltc apps set-path <id> <exe>            Indica el ejecutable de una aplicacion
   ltc launch <id> [--socks] [--dry-run]   Lanza con variables de proxy (requiere proxy validado)
+  ltc connect <id> [--socks] [--dry-run] [--json]   Igual que launch, con salida JSON para agentes
 
 WSL, IA, extensiones y servidores
   ltc wsl status
   ltc ai providers | ai test [id]
   ltc mcp list
   ltc plugin list | plugin inspect <id>
-  ltc server list
+  ltc mcp add|enable|disable|show|remove <id> ...   Gestion de servidores MCP (activar exige --yes)
+  ltc server list | new <id> --port N --root D | start <id> --yes
 
 Seguridad y copias
   ltc secret set|list|delete <nombre>   Secretos cifrados con DPAPI (nunca en texto plano)
+  ltc secret set <nombre> --stdin       Lee el valor de una linea por stdin (para agentes)
   ltc security audit | security scan [ruta]
   ltc backup [create [etiqueta]] | backup list
   ltc restore <id> [--dry-run]
+
+Instalacion
+  ltc install [--yes]          Instala en el perfil del usuario (sin --yes: simulacion)
+  ltc uninstall [--yes] [--purge]
+
+Agentes
+  ltc capabilities --json      Contrato de la interfaz: comandos, codigos y garantias
 
 Otros: ltc version | ltc help
 

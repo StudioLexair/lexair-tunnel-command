@@ -216,7 +216,7 @@ $script:LtcEmbeddedConfig = @{
 # ---- src/Core/Configuration.psm1 ----
 # Rutas, configuracion y codigos de salida de LTC.
 
-$script:LtcVersion = '0.1.0'
+$script:LtcVersion = '0.2.0'
 $script:LtcHome = $null
 $script:LtcExit = @{
     OK                  = 0   # correcto
@@ -267,7 +267,16 @@ function Get-LtcConfig {
 }
 
 function Get-LtcSettings {
-    return (Get-LtcConfig -Name 'settings.json')
+    # config/settings.json con un overlay local opcional (data/settings.local.json) para el proxy manual.
+    $s = Get-LtcConfig -Name 'settings.json'
+    $ov = Get-LtcPath 'data/settings.local.json'
+    if (Test-Path -LiteralPath $ov -PathType Leaf) {
+        $o = Read-LtcJsonFile -Path $ov
+        if ($o.psiphon -and $o.psiphon.manualProxy) {
+            $s.psiphon.manualProxy = $o.psiphon.manualProxy
+        }
+    }
+    return $s
 }
 
 # Lee applications.json y, si existe, aplica config\applications.local.json (sustituye o anade por id).
@@ -353,23 +362,32 @@ function Get-LtcLogTail {
 # ---- src/Core/Output.psm1 ----
 # Salida en consola: mensajes con estado, cabeceras y JSON. Solo ASCII en los marcadores.
 
-function Write-LtcLine {
-    param([string]$Text = '', [ConsoleColor]$Color = [ConsoleColor]::Gray)
+# Modo agente (--json): los mensajes van a stderr y stdout queda solo para el JSON.
+if ($null -eq $script:LtcQuiet) { $script:LtcQuiet = $false }
+
+function Write-LtcMsg {
+    param([string]$Text, [ConsoleColor]$Color = [ConsoleColor]::Gray)
+    if ($script:LtcQuiet) { [Console]::Error.WriteLine($Text); return }
     Write-Host $Text -ForegroundColor $Color
 }
 
-function Write-LtcOk { param([string]$Text) Write-Host ('[ OK  ] ' + $Text) -ForegroundColor Green }
-function Write-LtcWarn { param([string]$Text) Write-Host ('[AVISO] ' + $Text) -ForegroundColor Yellow }
-function Write-LtcFail { param([string]$Text) Write-Host ('[ERROR] ' + $Text) -ForegroundColor Red }
-function Write-LtcInfo { param([string]$Text) Write-Host ('[INFO ] ' + $Text) -ForegroundColor Cyan }
+function Write-LtcLine {
+    param([string]$Text = '', [ConsoleColor]$Color = [ConsoleColor]::Gray)
+    Write-LtcMsg -Text $Text -Color $Color
+}
+
+function Write-LtcOk { param([string]$Text) Write-LtcMsg -Text ('[ OK  ] ' + $Text) -Color Green }
+function Write-LtcWarn { param([string]$Text) Write-LtcMsg -Text ('[AVISO] ' + $Text) -Color Yellow }
+function Write-LtcFail { param([string]$Text) Write-LtcMsg -Text ('[ERROR] ' + $Text) -Color Red }
+function Write-LtcInfo { param([string]$Text) Write-LtcMsg -Text ('[INFO ] ' + $Text) -Color Cyan }
 
 function Write-LtcHeader {
     param([Parameter(Mandatory = $true)][string]$Title)
     $bar = '=' * 48
-    Write-Host ''
-    Write-Host $bar -ForegroundColor DarkCyan
-    Write-Host ('  ' + $Title) -ForegroundColor Cyan
-    Write-Host $bar -ForegroundColor DarkCyan
+    Write-LtcMsg -Text ''
+    Write-LtcMsg -Text $bar -Color DarkCyan
+    Write-LtcMsg -Text ('  ' + $Title) -Color Cyan
+    Write-LtcMsg -Text $bar -Color DarkCyan
 }
 
 # Escribe JSON en stdout sin pasar por el pipeline (no contamina el codigo de salida).
@@ -471,7 +489,7 @@ function Test-LtcInteractive {
 # ---- src/Core/CommandRouter.psm1 ----
 # Enrutador de comandos: analiza argumentos y llama al manejador adecuado.
 
-$script:LtcValueFlags = @('interval', 'count', 'name', 'label', 'id', 'socks-port', 'port', 'root', 'transport', 'command', 'url')
+$script:LtcValueFlags = @('interval', 'count', 'name', 'label', 'id', 'socks-port', 'port', 'root', 'transport', 'command', 'url', 'http-proxy', 'socks-proxy')
 
 function ConvertTo-LtcArgs {
     param([string[]]$Arguments)
@@ -546,6 +564,8 @@ function Invoke-LtcCommand {
         'security' { return (Invoke-LtcCmdSecurity -Sub $sub -Rest $rest -Flags $flags) }
         'backup'   { return (Invoke-LtcCmdBackup -Sub $sub -Rest $rest -Flags $flags) }
         'restore'  { return (Invoke-LtcCmdRestore -Id $sub -Flags $flags) }
+        'connect'  { return (Invoke-LtcCmdConnect -AppId $sub -Flags $flags) }
+        'capabilities' { return (Invoke-LtcCmdCapabilities) }
         'install'  { return (Invoke-LtcInstall -Yes:$flags.ContainsKey('yes')) }
         'uninstall' { return (Invoke-LtcUninstall -Yes:$flags.ContainsKey('yes') -Purge:$flags.ContainsKey('purge')) }
         default {
@@ -1193,7 +1213,7 @@ function Get-LtcProxyPlan {
     }
     $lines += ('Cambio propuesto: ProxyEnable=1, ProxyServer="{0}:{1}"' -f $Verified.Host, $Verified.Port)
     $lines += 'No se modifica WinHTTP, firewall, politicas ni claves de Claude/FreeLLMAPI/Arena/WSL.'
-    $lines += 'Accion real no disponible en v0.1.0: requiere autorizacion explicita del usuario.'
+    $lines += 'Accion real no disponible en v0.2.0: requiere autorizacion explicita del usuario.'
     return $lines
 }
 
@@ -1365,6 +1385,7 @@ function Start-LtcApplication {
     if ($running.Running) {
         Write-LtcWarn 'La aplicacion ya esta abierta. Debe reiniciarse para recoger las variables. LTC no la cierra.'
     }
+    $script:LtcLastRun = [pscustomobject]@{ Pid = $null; Http = $verified.Http; Socks = $verified.Socks; EnvNames = @($envs.Keys) }
     if ($DryRun) {
         Write-LtcInfo 'Simulacion (--dry-run): no se inicia ningun proceso.'
         return 0
@@ -1375,6 +1396,7 @@ function Start-LtcApplication {
     $started = Invoke-LtcWithEnvironment -Environment $envs -Action {
         Start-Process @spArgs
     }
+    $script:LtcLastRun.Pid = $started.Id
     $endpointText = 'sin proxy HTTP'
     if ($verified.Http) { $endpointText = 'HTTP ' + $verified.Http.Endpoint }
     Write-LtcLog -Level INFO -Message ("Lanzada $AppId (PID $($started.Id)) con $endpointText; sin verificar trafico de la app")
@@ -1563,9 +1585,16 @@ function Test-LtcSecret {
 }
 
 function Set-LtcSecret {
-    param([Parameter(Mandatory = $true)][string]$Name)
+    param([Parameter(Mandatory = $true)][string]$Name, [switch]$FromStdin)
     $file = Get-LtcSecretFile -Name $Name
-    $secure = Read-Host -Prompt ("Valor para '" + $Name + "' (no se mostrara)") -AsSecureString
+    if ($FromStdin) {
+        # Agentes: una linea por stdin, sin prompt ni eco. El valor no se registra en logs.
+        $line = [Console]::In.ReadLine()
+        if ($null -eq $line) { throw 'No se recibio ningun valor por stdin.' }
+        $secure = ConvertTo-SecureString -String $line.TrimEnd("`r", "`n") -AsPlainText -Force
+    } else {
+        $secure = Read-Host -Prompt ("Valor para '" + $Name + "' (no se mostrara)") -AsSecureString
+    }
     if ($secure.Length -eq 0) { throw 'El valor esta vacio; no se guarda nada.' }
     $encrypted = ConvertFrom-SecureString -SecureString $secure
     [System.IO.File]::WriteAllText($file, $encrypted, (New-Object System.Text.UTF8Encoding($false)))
@@ -2148,6 +2177,145 @@ function Invoke-LtcUninstall {
     return $script:LtcExit.OK
 }
 
+# ---- src/Agent/AgentInterface.psm1 ----
+# Interfaz para agentes: configuracion y conexion sin preguntas, con salida JSON y codigos de salida estables.
+# Nada de esto cambia el sistema: solo escribe archivos de LTC (data/, config/*.local.json) y lanza la app elegida.
+
+$script:LtcLoopbackHosts = @('127.0.0.1', 'localhost')
+
+function Set-LtcManualProxy {
+    param([string]$HttpProxy, [string]$SocksProxy)
+    $errs = @()
+    $manual = [ordered]@{ http = $null; socks = $null }
+    foreach ($pair in @(@('http', $HttpProxy), @('socks', $SocksProxy))) {
+        $text = [string]$pair[1]
+        if (-not $text) { continue }
+        $ep = ConvertTo-LtcEndpoint -Text $text
+        if (-not $ep) { $errs += "endpoint no valido para $($pair[0]): use host:puerto"; continue }
+        if ($script:LtcLoopbackHosts -notcontains $ep.Host) { $errs += "$($pair[0]): solo se acepta 127.0.0.1 o localhost (proxy local de Psiphon)"; continue }
+        $manual[$pair[0]] = ('{0}:{1}' -f $ep.Host, $ep.Port)
+    }
+    if ($errs.Count -gt 0) { return $errs }
+    if (-not $manual.http -and -not $manual.socks) { return @('indique --http-proxy, --socks-proxy o ambos') }
+    $file = Get-LtcPath 'data/settings.local.json'
+    $dir = Split-Path -Parent $file
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $json = ConvertTo-Json -InputObject ([ordered]@{ schemaVersion = 1; psiphon = [ordered]@{ manualProxy = $manual } }) -Depth 6
+    [System.IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding($false)))
+    return @()
+}
+
+function Clear-LtcManualProxy {
+    $file = Get-LtcPath 'data/settings.local.json'
+    if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+}
+
+function Set-LtcAppPath {
+    param([string]$Id, [string]$Exe)
+    $def = Find-LtcAppDefinition -Id $Id
+    if (-not $def) { return @("aplicacion desconocida: '$Id'") }
+    if (-not $Exe -or -not (Test-Path -LiteralPath $Exe -PathType Leaf)) { return @('el ejecutable indicado no existe') }
+    $localPath = Get-LtcPath 'config/applications.local.json'
+    $others = @()
+    if (Test-Path -LiteralPath $localPath -PathType Leaf) {
+        $others = @((Read-LtcJsonFile -Path $localPath).apps | Where-Object { $_.id -ne $Id })
+    }
+    # Copia completa de la definicion (las entradas locales sustituyen a la base).
+    $copy = ConvertTo-Json -InputObject $def -Depth 8 | ConvertFrom-Json
+    $copy | Add-Member -NotePropertyName paths -NotePropertyValue @((Resolve-Path -LiteralPath $Exe).ProviderPath) -Force
+    $json = ConvertTo-Json -InputObject ([ordered]@{ apps = @($others) + @($copy) }) -Depth 8
+    [System.IO.File]::WriteAllText($localPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+    return @()
+}
+
+function Get-LtcConnectStatus {
+    param([int]$Code, [bool]$DryRun, [bool]$Socks)
+    if ($Code -eq 0 -and $DryRun) { return 'DRY_RUN' }
+    if ($Code -eq 0) { return 'LAUNCHED' }
+    if ($Code -eq 4 -and $Socks) { return 'SOCKS_NOT_VERIFIED' }
+    if ($Code -eq 4) { return 'PROXY_NOT_VERIFIED' }
+    return 'ERROR'
+}
+
+function New-LtcConnectReport {
+    param([string]$AppId, [int]$Code, [bool]$DryRun, [bool]$Socks, $Run)
+    $http = $null; $sx = $null; $names = @(); $pid_ = $null
+    if ($Run) {
+        if ($Run.Http) { $http = $Run.Http.Endpoint }
+        if ($Run.Socks) { $sx = $Run.Socks.Endpoint }
+        $names = @($Run.EnvNames); $pid_ = $Run.Pid
+    }
+    return [pscustomobject]@{
+        schemaVersion = 1; command = 'connect'; app = $AppId
+        status = (Get-LtcConnectStatus -Code $Code -DryRun $DryRun -Socks $Socks); exitCode = $Code
+        dryRun = $DryRun; pid = $pid_
+        proxy = [pscustomobject]@{ http = $http; socks = $sx }
+        envNames = $names
+        trafficVerified = $false
+        note = 'Configuracion aplicada al proceso. LTC no verifica el trafico de la aplicacion; compruebelo desde la propia app.'
+    }
+}
+
+function Invoke-LtcCmdConnect {
+    param([string]$AppId, $Flags)
+    if (-not $AppId) { Write-LtcFail 'Uso: ltc connect <id> [--socks] [--dry-run] [--json]'; return $script:LtcExit.USAGE }
+    $json = $Flags.ContainsKey('json'); $socks = $Flags.ContainsKey('socks'); $dry = $Flags.ContainsKey('dry-run')
+    $script:LtcLastRun = $null
+    $script:LtcQuiet = $json
+    try {
+        $code = Start-LtcApplication -AppId $AppId -Socks:$socks -DryRun:$dry
+    } finally {
+        $script:LtcQuiet = $false
+    }
+    if ($json) {
+        Write-LtcJson -Object (New-LtcConnectReport -AppId $AppId -Code $code -DryRun $dry -Socks $socks -Run $script:LtcLastRun)
+    }
+    return $code
+}
+
+function Invoke-LtcCmdProxyManual {
+    param([string]$Action, $Flags)
+    if ($Action -eq 'clear-manual') { Clear-LtcManualProxy; Write-LtcOk 'Proxy manual eliminado. Se usara la deteccion automatica.'; return $script:LtcExit.OK }
+    $errs = @(Set-LtcManualProxy -HttpProxy ([string]$Flags['http-proxy']) -SocksProxy ([string]$Flags['socks-proxy']))
+    if ($errs.Count -gt 0) { foreach ($e in $errs) { Write-LtcFail $e }; return $script:LtcExit.USAGE }
+    Write-LtcOk 'Proxy manual guardado en data\settings.local.json. Pruebe con: ltc proxy test'
+    return $script:LtcExit.OK
+}
+
+function Invoke-LtcCmdAppSetPath {
+    param($Rest)
+    $r = @($Rest)
+    if ($r.Count -lt 2) { Write-LtcFail 'Uso: ltc apps set-path <id> <ruta-al-ejecutable>'; return $script:LtcExit.USAGE }
+    $errs = @(Set-LtcAppPath -Id ([string]$r[0]) -Exe ([string]$r[1]))
+    if ($errs.Count -gt 0) { foreach ($e in $errs) { Write-LtcFail $e }; return $script:LtcExit.USAGE }
+    Write-LtcOk "Ruta de '$($r[0])' guardada en config\applications.local.json."
+    return $script:LtcExit.OK
+}
+
+function Invoke-LtcCmdCapabilities {
+    $obj = [pscustomobject]@{
+        schemaVersion = 1; tool = 'ltc'; version = (Get-LtcVersion)
+        agentMode = [pscustomobject]@{ nonInteractive = $true; jsonFlag = '--json'; stdoutIsJsonOnly = $true; messagesTo = 'stderr' }
+        commands = @(
+            'status --json', 'doctor --json', 'proxy test --json', 'proxy discover --json',
+            'proxy set-manual --http-proxy <127.0.0.1:puerto> [--socks-proxy <127.0.0.1:puerto>]',
+            'proxy clear-manual', 'apps list --json', 'apps set-path <id> <ruta-exe>',
+            'connect <id> [--socks] [--dry-run] --json', 'secret set <nombre> --stdin',
+            'ai providers --json', 'ai test [id] --json', 'backup create [etiqueta]', 'restore <id> --dry-run', 'capabilities --json'
+        )
+        exitCodes = $script:LtcExit
+        safety = @(
+            'connect y launch solo lanzan con proxy validado (codigo 4 si no lo hay)',
+            'proxy enable|disable solo con --dry-run; no hay cambios de sistema en esta version',
+            'los secretos se leen por stdin y se guardan con DPAPI; nunca se imprimen',
+            'proxy manual solo acepta 127.0.0.1 o localhost',
+            'trafficVerified es siempre false en connect'
+        )
+    }
+    Write-LtcJson -Object $obj
+    return $script:LtcExit.OK
+}
+
 # ---- src/Status/StatusEngine.psm1 ----
 # Motor de estado: reune comprobaciones reales, genera diagnostico y el informe redactado.
 
@@ -2275,23 +2443,36 @@ Proxy y Psiphon
   ltc proxy test               Prueba real de cada candidato (HTTP y SOCKS5)
   ltc proxy enable|disable --dry-run   Muestra el cambio previsto (sin modificar nada)
   ltc proxy restore            Lista restauraciones de proxy registradas
+  ltc proxy set-manual --http-proxy <127.0.0.1:p> [--socks-proxy <127.0.0.1:p>]
+  ltc proxy clear-manual       Quita el proxy manual (vuelve a la deteccion automatica)
 
 Aplicaciones
   ltc apps list | scan | inspect <id>
+  ltc apps set-path <id> <exe>            Indica el ejecutable de una aplicacion
   ltc launch <id> [--socks] [--dry-run]   Lanza con variables de proxy (requiere proxy validado)
+  ltc connect <id> [--socks] [--dry-run] [--json]   Igual que launch, con salida JSON para agentes
 
 WSL, IA, extensiones y servidores
   ltc wsl status
   ltc ai providers | ai test [id]
   ltc mcp list
   ltc plugin list | plugin inspect <id>
-  ltc server list
+  ltc mcp add|enable|disable|show|remove <id> ...   Gestion de servidores MCP (activar exige --yes)
+  ltc server list | new <id> --port N --root D | start <id> --yes
 
 Seguridad y copias
   ltc secret set|list|delete <nombre>   Secretos cifrados con DPAPI (nunca en texto plano)
+  ltc secret set <nombre> --stdin       Lee el valor de una linea por stdin (para agentes)
   ltc security audit | security scan [ruta]
   ltc backup [create [etiqueta]] | backup list
   ltc restore <id> [--dry-run]
+
+Instalacion
+  ltc install [--yes]          Instala en el perfil del usuario (sin --yes: simulacion)
+  ltc uninstall [--yes] [--purge]
+
+Agentes
+  ltc capabilities --json      Contrato de la interfaz: comandos, codigos y garantias
 
 Otros: ltc version | ltc help
 
@@ -2516,6 +2697,8 @@ function Invoke-LtcCmdProxy {
         'status'   { return (Invoke-LtcCmdProxyStatus -Flags $Flags) }
         'discover' { return (Invoke-LtcCmdProxyDiscover -Flags $Flags) }
         'test'     { return (Invoke-LtcCmdProxyTest -Flags $Flags) }
+        'set-manual'   { return (Invoke-LtcCmdProxyManual -Action 'set-manual' -Flags $Flags) }
+        'clear-manual' { return (Invoke-LtcCmdProxyManual -Action 'clear-manual' -Flags $Flags) }
         'enable'   { return (Invoke-LtcCmdProxyChange -Action 'enable' -Flags $Flags) }
         'disable'  { return (Invoke-LtcCmdProxyChange -Action 'disable' -Flags $Flags) }
         'restore'  { return (Invoke-LtcCmdProxyRestore) }
@@ -2544,6 +2727,7 @@ function Show-LtcAppTable {
 function Invoke-LtcCmdApps {
     param([string]$Sub, $Rest, $Flags)
     switch ($Sub) {
+        'set-path' { return (Invoke-LtcCmdAppSetPath -Rest $Rest) }
         'list' {
             $defs = @(Get-LtcAppDefinitions)
             if ($Flags.ContainsKey('json')) { Write-LtcJson -Object $defs; return $script:LtcExit.OK }
@@ -2722,7 +2906,7 @@ function Invoke-LtcCmdSecret {
         'set' {
             if (-not $name) { Write-LtcFail 'Uso: ltc secret set <nombre>'; return $script:LtcExit.USAGE }
             try {
-                $null = Set-LtcSecret -Name $name
+                $null = Set-LtcSecret -Name $name -FromStdin:$Flags.ContainsKey('stdin')
                 Write-LtcOk "Secreto '$name' guardado con DPAPI del usuario actual."
                 Write-LtcLog -Level INFO -Message "Secreto '$name' creado o actualizado"
                 return $script:LtcExit.OK

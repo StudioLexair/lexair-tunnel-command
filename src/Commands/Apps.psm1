@@ -15,6 +15,7 @@ function Show-LtcAppTable {
 function Invoke-LtcCmdApps {
     param([string]$Sub, $Rest, $Flags)
     switch ($Sub) {
+        'set-path' { return (Invoke-LtcCmdAppSetPath -Rest $Rest) }
         'list' {
             $defs = @(Get-LtcAppDefinitions)
             if ($Flags.ContainsKey('json')) { Write-LtcJson -Object $defs; return $script:LtcExit.OK }

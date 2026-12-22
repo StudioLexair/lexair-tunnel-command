@@ -29,6 +29,8 @@ Código de salida: 0 si todo pasa, 1 si alguna comprobación falla.
 | Fecha | Entorno | Resultado |
 |---|---|---|
 | 2026-12-21 | PowerShell 7.4.6 en Linux (sandbox) | 98 correctas, 0 fallidas, 1 omitida (DPAPI, solo Windows) |
+| 2026-12-22 | PowerShell 7.4.6 en Linux (sandbox), v0.2.0 | `run-tests.ps1`: 113 correctas, 0 fallidas, 1 omitida (DPAPI) |
+| 2026-12-22 | `tests/agent-e2e.sh` con proxies falsos en 127.0.0.1, v0.2.0 | 23 de 23 comprobaciones OK |
 
 ## Lo que NO está probado
 
@@ -38,6 +40,16 @@ Código de salida: 0 si todo pasa, 1 si alguna comprobación falla.
 - Psiphon real. Las pruebas usan proxies falsos en loopback.
 
 Estas pruebas requieren un equipo Windows con Psiphon instalado. Cuando se ejecuten, añada aquí el resultado con fecha y entorno.
+
+## Prueba de agente de extremo a extremo
+
+```sh
+PWSH=pwsh sh tests/agent-e2e.sh
+```
+
+Simula a un agente desde cero: configura el proxy manual y la ruta de la app, valida el proxy, hace `connect --dry-run` y `connect` (HTTP y SOCKS5), comprueba que la app recibe las variables, que la negativa sin proxy validado devuelve código 4, y que cada comando `--json` produce JSON puro. Usa proxies falsos en loopback; no cambia el proxy del sistema.
+
+No cubre Psiphon real, ni tráfico real de una aplicación, ni DPAPI (`secret set --stdin` falla fuera de Windows al cifrar).
 
 ## Build
 

@@ -6,6 +6,7 @@ LTC corre con los privilegios del usuario y tiene acceso a su configuración de 
 
 - **Sin administrador.** No se pide elevación. Ninguna función necesita privilegios.
 - **Sin secretos en texto plano.** Las claves se guardan con **DPAPI** (`ltc secret set`), ligadas al usuario de Windows. Solo se guardan los nombres en listados.
+- **Entrada de claves sin prompt para agentes.** `ltc secret set <nombre> --stdin` lee una línea por stdin. El valor no se escribe en logs ni en la salida, pero sí existe en memoria durante un instante; el agente debe leerlo de su propio almacén, no de un archivo sin proteger.
 - **Sin impresión de claves.** Ningún comando muestra valores. Los logs y los informes pasan por un filtro (`Hide-LtcSecrets`) que oculta cabeceras `Authorization`, tokens de GitHub (`gh*_`, `github_pat_`) y tokens de Cloudflare.
 - **Envío de claves acotado.** `ltc ai test` envía la clave de un proveedor solo a su URL base configurada, nunca a otros hosts.
 - **Sin mezcla de credenciales.** El token de Arena y la clave de FreeLLMAPI tienen nombres distintos y no se reutilizan.

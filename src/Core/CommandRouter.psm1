@@ -1,6 +1,6 @@
 # Enrutador de comandos: analiza argumentos y llama al manejador adecuado.
 
-$script:LtcValueFlags = @('interval', 'count', 'name', 'label', 'id', 'socks-port', 'port', 'root', 'transport', 'command', 'url')
+$script:LtcValueFlags = @('interval', 'count', 'name', 'label', 'id', 'socks-port', 'port', 'root', 'transport', 'command', 'url', 'http-proxy', 'socks-proxy')
 
 function ConvertTo-LtcArgs {
     param([string[]]$Arguments)
@@ -75,6 +75,8 @@ function Invoke-LtcCommand {
         'security' { return (Invoke-LtcCmdSecurity -Sub $sub -Rest $rest -Flags $flags) }
         'backup'   { return (Invoke-LtcCmdBackup -Sub $sub -Rest $rest -Flags $flags) }
         'restore'  { return (Invoke-LtcCmdRestore -Id $sub -Flags $flags) }
+        'connect'  { return (Invoke-LtcCmdConnect -AppId $sub -Flags $flags) }
+        'capabilities' { return (Invoke-LtcCmdCapabilities) }
         'install'  { return (Invoke-LtcInstall -Yes:$flags.ContainsKey('yes')) }
         'uninstall' { return (Invoke-LtcUninstall -Yes:$flags.ContainsKey('yes') -Purge:$flags.ContainsKey('purge')) }
         default {

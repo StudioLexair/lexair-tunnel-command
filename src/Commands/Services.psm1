@@ -112,7 +112,7 @@ function Invoke-LtcCmdSecret {
         'set' {
             if (-not $name) { Write-LtcFail 'Uso: ltc secret set <nombre>'; return $script:LtcExit.USAGE }
             try {
-                $null = Set-LtcSecret -Name $name
+                $null = Set-LtcSecret -Name $name -FromStdin:$Flags.ContainsKey('stdin')
                 Write-LtcOk "Secreto '$name' guardado con DPAPI del usuario actual."
                 Write-LtcLog -Level INFO -Message "Secreto '$name' creado o actualizado"
                 return $script:LtcExit.OK

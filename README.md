@@ -10,6 +10,7 @@ Herramienta de línea de comandos para Windows que **diagnostica** la red, detec
 - Detección dinámica de Psiphon y de sus puertos (HTTP y SOCKS5). Los valores 1087 (HTTP) y 1086 (SOCKS5) son solo ejemplos de pista.
 - Prueba real de cada candidato: HTTP (CONNECT y petición a un destino de comprobación) y SOCKS5.
 - Lanzamiento de aplicaciones con variables de proxy (`ltc launch`), con `--dry-run`.
+- **Interfaz para agentes** (`ltc connect --json`, `ltc capabilities --json`): configuración y conexión sin preguntas, salida JSON pura y códigos de salida estables. Ver [docs/AGENT_MODE.md](docs/AGENT_MODE.md).
 - Gestión de proxy con copia previa y simulación (`ltc proxy enable|disable --dry-run`). Aplicar cambios reales aún no está implementado.
 - WSL2: lectura de distribuciones y de la dirección de Windows vista desde WSL (puente 172.23.240.1:1088 de referencia, dinámico).
 - Perfiles de proveedores de IA: Arena (`https://api.arena.ai`) y FreeLLMAPI (`http://127.0.0.1:31415`). Las claves se guardan cifradas con DPAPI; nunca se imprimen.
@@ -40,7 +41,8 @@ Para instalarlo, consulte [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 | Área | Estado |
 |---|---|
-| Lógica de comandos, validaciones, secretos, copias, plugins, MCP, servidores locales, build | Probada con `tests/run-tests.ps1` en PowerShell 7.4.6 (Linux): 98 comprobaciones OK |
+| Lógica de comandos, validaciones, secretos, copias, plugins, MCP, servidores locales, interfaz para agentes, build | Probada con `tests/run-tests.ps1` en PowerShell 7.4.6 (Linux): 113 comprobaciones OK |
+| Flujo de agente de extremo a extremo (configurar, validar, conectar, JSON) | `tests/agent-e2e.sh` con proxies falsos: 23 de 23 OK |
 | Clasificación de proxies HTTP y SOCKS5 | Probada contra proxies falsos en loopback (`tests/FakeProxy.ps1`) |
 | Cmdlets y APIs exclusivas de Windows (DPAPI, WinHTTP, registro, PATH de usuario, netsh) | **No probadas en Windows** en esta versión |
 | Tráfico real de Claude, Codex, VS Code, etc. a través de Psiphon | **No verificado.** Todas las aplicaciones tienen `mechanismVerified = false` |
@@ -54,6 +56,7 @@ Consulte [docs/TESTING.md](docs/TESTING.md) para el detalle.
 - [Referencia de comandos](docs/COMMAND_REFERENCE.md)
 - [Enrutamiento de proxy](docs/PROXY_ROUTING.md)
 - [Seguridad](docs/SECURITY.md)
+- [Modo agente](docs/AGENT_MODE.md)
 - [Pruebas](docs/TESTING.md)
 - [Hoja de ruta](docs/ROADMAP.md)
 - [Cambios](CHANGELOG.md)

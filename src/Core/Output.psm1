@@ -1,22 +1,31 @@
 # Salida en consola: mensajes con estado, cabeceras y JSON. Solo ASCII en los marcadores.
 
-function Write-LtcLine {
-    param([string]$Text = '', [ConsoleColor]$Color = [ConsoleColor]::Gray)
+# Modo agente (--json): los mensajes van a stderr y stdout queda solo para el JSON.
+if ($null -eq $script:LtcQuiet) { $script:LtcQuiet = $false }
+
+function Write-LtcMsg {
+    param([string]$Text, [ConsoleColor]$Color = [ConsoleColor]::Gray)
+    if ($script:LtcQuiet) { [Console]::Error.WriteLine($Text); return }
     Write-Host $Text -ForegroundColor $Color
 }
 
-function Write-LtcOk { param([string]$Text) Write-Host ('[ OK  ] ' + $Text) -ForegroundColor Green }
-function Write-LtcWarn { param([string]$Text) Write-Host ('[AVISO] ' + $Text) -ForegroundColor Yellow }
-function Write-LtcFail { param([string]$Text) Write-Host ('[ERROR] ' + $Text) -ForegroundColor Red }
-function Write-LtcInfo { param([string]$Text) Write-Host ('[INFO ] ' + $Text) -ForegroundColor Cyan }
+function Write-LtcLine {
+    param([string]$Text = '', [ConsoleColor]$Color = [ConsoleColor]::Gray)
+    Write-LtcMsg -Text $Text -Color $Color
+}
+
+function Write-LtcOk { param([string]$Text) Write-LtcMsg -Text ('[ OK  ] ' + $Text) -Color Green }
+function Write-LtcWarn { param([string]$Text) Write-LtcMsg -Text ('[AVISO] ' + $Text) -Color Yellow }
+function Write-LtcFail { param([string]$Text) Write-LtcMsg -Text ('[ERROR] ' + $Text) -Color Red }
+function Write-LtcInfo { param([string]$Text) Write-LtcMsg -Text ('[INFO ] ' + $Text) -Color Cyan }
 
 function Write-LtcHeader {
     param([Parameter(Mandatory = $true)][string]$Title)
     $bar = '=' * 48
-    Write-Host ''
-    Write-Host $bar -ForegroundColor DarkCyan
-    Write-Host ('  ' + $Title) -ForegroundColor Cyan
-    Write-Host $bar -ForegroundColor DarkCyan
+    Write-LtcMsg -Text ''
+    Write-LtcMsg -Text $bar -Color DarkCyan
+    Write-LtcMsg -Text ('  ' + $Title) -Color Cyan
+    Write-LtcMsg -Text $bar -Color DarkCyan
 }
 
 # Escribe JSON en stdout sin pasar por el pipeline (no contamina el codigo de salida).

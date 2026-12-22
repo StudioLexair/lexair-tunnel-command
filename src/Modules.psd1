@@ -22,6 +22,7 @@
         'MCP/McpManager.psm1'
         'Servers/LocalServers.psm1'
         'Commands/Install.psm1'
+        'Agent/AgentInterface.psm1'
         'Status/StatusEngine.psm1'
         'Commands/Status.psm1'
         'Commands/Proxy.psm1'

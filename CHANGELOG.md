@@ -1,5 +1,18 @@
 # Cambios
 
+## 0.2.0 (2026-12-22)
+
+Interfaz para agentes.
+
+- `ltc connect <id> [--socks] [--dry-run] [--json]`: valida el proxy, lanza la app con las variables de proxy y devuelve un JSON con `trafficVerified: false`.
+- `ltc capabilities --json`: contrato de la interfaz (comandos, códigos de salida, garantías).
+- `ltc proxy set-manual` y `ltc proxy clear-manual`: proxy manual de Psiphon, solo loopback.
+- `ltc apps set-path <id> <ruta>`: ejecutable de una aplicación sin editar JSON.
+- `ltc secret set <nombre> --stdin`: valor de secreto por stdin, sin prompt.
+- Modo `--json`: stdout solo con JSON; mensajes a stderr.
+- Ayuda actualizada con todos los comandos (incluidos MCP, servidores, instalación).
+- `tests/agent-e2e.sh`: prueba de extremo a extremo con proxies falsos.
+
 ## 0.1.0 (2026-12-21)
 
 Primera versión pública.

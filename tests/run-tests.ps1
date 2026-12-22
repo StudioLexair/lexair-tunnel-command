@@ -314,6 +314,31 @@ $distTxt = [System.IO.File]::ReadAllText((Join-Path $root 'dist/ltc.ps1'))
 Assert-True ($distTxt.Contains('$script:LtcEmbeddedConfig') -and $distTxt.Contains('function Invoke-LtcCommand')) 'dist/ltc.ps1 incluye modulos y configuracion'
 Assert-True (-not ($distTxt -match 'ghp_[A-Za-z0-9]{20,}')) 'dist/ltc.ps1 no contiene tokens'
 
+Write-Host '== Interfaz para agentes' -ForegroundColor Cyan
+Assert-True (@(Set-LtcManualProxy -HttpProxy '10.0.0.5:8080' -SocksProxy '').Count -gt 0) 'Agente: proxy manual rechaza hosts remotos'
+Assert-True (@(Set-LtcManualProxy -HttpProxy 'no-es-endpoint' -SocksProxy '').Count -gt 0) 'Agente: proxy manual rechaza texto invalido'
+Assert-True (@(Set-LtcManualProxy -HttpProxy '' -SocksProxy '').Count -gt 0) 'Agente: proxy manual exige al menos un endpoint'
+Assert-True ((@(Set-LtcManualProxy -HttpProxy '127.0.0.1:19087' -SocksProxy '127.0.0.1:19086')).Count -eq 0) 'Agente: proxy manual loopback valido'
+$ovRaw = Get-Content -LiteralPath (Get-LtcPath 'data/settings.local.json') -Raw | ConvertFrom-Json
+Assert-True ($ovRaw.psiphon.manualProxy.http -eq '127.0.0.1:19087') 'Agente: el overlay se escribe en data/'
+$effSettings = Get-LtcSettings
+Assert-True ($effSettings.psiphon.manualProxy.socks -eq '127.0.0.1:19086') 'Agente: Get-LtcSettings aplica el overlay'
+Clear-LtcManualProxy
+Assert-True (-not (Test-Path -LiteralPath (Get-LtcPath 'data/settings.local.json'))) 'Agente: clear-manual elimina el overlay'
+$rNoProxy = New-LtcConnectReport -AppId 'x' -Code 4 -DryRun $false -Socks $false -Run $null
+Assert-True ($rNoProxy.status -eq 'PROXY_NOT_VERIFIED' -and $rNoProxy.trafficVerified -eq $false) 'Agente: connect sin proxy informa PROXY_NOT_VERIFIED'
+Assert-True ((New-LtcConnectReport -AppId 'x' -Code 0 -DryRun $true -Socks $false -Run $null).status -eq 'DRY_RUN') 'Agente: connect dry-run informa DRY_RUN'
+Assert-True ((New-LtcConnectReport -AppId 'x' -Code 4 -DryRun $false -Socks $true -Run $null).status -eq 'SOCKS_NOT_VERIFIED') 'Agente: connect --socks sin SOCKS informa SOCKS_NOT_VERIFIED'
+$exeTmp = Join-Path $tmpBase 'fake-app.exe'
+[System.IO.File]::WriteAllBytes($exeTmp, [byte[]](1, 2, 3))
+Assert-True ((@(Set-LtcAppPath -Id 'claude-code' -Exe $exeTmp)).Count -eq 0) 'Agente: apps set-path con ejecutable existente'
+$appsNow = @(Get-LtcMergedApps | Where-Object { $_.id -eq 'claude-code' })
+Assert-True ($appsNow.Count -eq 1 -and @($appsNow[0].paths)[0] -eq (Resolve-Path -LiteralPath $exeTmp).ProviderPath) 'Agente: la ruta queda en applications.local.json'
+Assert-True ([bool]$appsNow[0].mechanismVerified -eq $false) 'Agente: set-path no marca la app como verificada'
+Assert-True (@(Set-LtcAppPath -Id 'app-inexistente' -Exe $exeTmp).Count -gt 0) 'Agente: apps set-path rechaza ids desconocidos'
+Assert-True (@(Set-LtcAppPath -Id 'claude-code' -Exe (Join-Path $tmpBase 'nope.exe')).Count -gt 0) 'Agente: apps set-path rechaza rutas inexistentes'
+Remove-Item -LiteralPath (Get-LtcPath 'config/applications.local.json') -Force -ErrorAction SilentlyContinue
+
 # Limpieza
 Remove-Item -LiteralPath $tmpBase -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ''

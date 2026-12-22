@@ -79,6 +79,7 @@ function Start-LtcApplication {
     if ($running.Running) {
         Write-LtcWarn 'La aplicacion ya esta abierta. Debe reiniciarse para recoger las variables. LTC no la cierra.'
     }
+    $script:LtcLastRun = [pscustomobject]@{ Pid = $null; Http = $verified.Http; Socks = $verified.Socks; EnvNames = @($envs.Keys) }
     if ($DryRun) {
         Write-LtcInfo 'Simulacion (--dry-run): no se inicia ningun proceso.'
         return 0
@@ -89,6 +90,7 @@ function Start-LtcApplication {
     $started = Invoke-LtcWithEnvironment -Environment $envs -Action {
         Start-Process @spArgs
     }
+    $script:LtcLastRun.Pid = $started.Id
     $endpointText = 'sin proxy HTTP'
     if ($verified.Http) { $endpointText = 'HTTP ' + $verified.Http.Endpoint }
     Write-LtcLog -Level INFO -Message ("Lanzada $AppId (PID $($started.Id)) con $endpointText; sin verificar trafico de la app")

@@ -16,6 +16,7 @@ Estado de la versión 0.1.0 frente a la especificación.
 - Plugins: lectura y validación.
 - Instalación de usuario y desinstalación, con simulación por defecto.
 - Build de `dist\ltc.ps1` y página de descarga.
+- Interfaz para agentes (v0.2.0): `connect --json`, `capabilities --json`, `proxy set-manual`, `apps set-path`, `secret set --stdin`. Ver docs/AGENT_MODE.md.
 
 ## Pendiente
 

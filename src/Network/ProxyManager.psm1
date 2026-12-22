@@ -99,6 +99,6 @@ function Get-LtcProxyPlan {
     }
     $lines += ('Cambio propuesto: ProxyEnable=1, ProxyServer="{0}:{1}"' -f $Verified.Host, $Verified.Port)
     $lines += 'No se modifica WinHTTP, firewall, politicas ni claves de Claude/FreeLLMAPI/Arena/WSL.'
-    $lines += 'Accion real no disponible en v0.1.0: requiere autorizacion explicita del usuario.'
+    $lines += 'Accion real no disponible en v0.2.0: requiere autorizacion explicita del usuario.'
     return $lines
 }

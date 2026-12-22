@@ -19,9 +19,16 @@ function Test-LtcSecret {
 }
 
 function Set-LtcSecret {
-    param([Parameter(Mandatory = $true)][string]$Name)
+    param([Parameter(Mandatory = $true)][string]$Name, [switch]$FromStdin)
     $file = Get-LtcSecretFile -Name $Name
-    $secure = Read-Host -Prompt ("Valor para '" + $Name + "' (no se mostrara)") -AsSecureString
+    if ($FromStdin) {
+        # Agentes: una linea por stdin, sin prompt ni eco. El valor no se registra en logs.
+        $line = [Console]::In.ReadLine()
+        if ($null -eq $line) { throw 'No se recibio ningun valor por stdin.' }
+        $secure = ConvertTo-SecureString -String $line.TrimEnd("`r", "`n") -AsPlainText -Force
+    } else {
+        $secure = Read-Host -Prompt ("Valor para '" + $Name + "' (no se mostrara)") -AsSecureString
+    }
     if ($secure.Length -eq 0) { throw 'El valor esta vacio; no se guarda nada.' }
     $encrypted = ConvertFrom-SecureString -SecureString $secure
     [System.IO.File]::WriteAllText($file, $encrypted, (New-Object System.Text.UTF8Encoding($false)))

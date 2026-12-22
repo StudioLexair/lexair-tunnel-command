@@ -102,6 +102,8 @@ function Invoke-LtcCmdProxy {
         'status'   { return (Invoke-LtcCmdProxyStatus -Flags $Flags) }
         'discover' { return (Invoke-LtcCmdProxyDiscover -Flags $Flags) }
         'test'     { return (Invoke-LtcCmdProxyTest -Flags $Flags) }
+        'set-manual'   { return (Invoke-LtcCmdProxyManual -Action 'set-manual' -Flags $Flags) }
+        'clear-manual' { return (Invoke-LtcCmdProxyManual -Action 'clear-manual' -Flags $Flags) }
         'enable'   { return (Invoke-LtcCmdProxyChange -Action 'enable' -Flags $Flags) }
         'disable'  { return (Invoke-LtcCmdProxyChange -Action 'disable' -Flags $Flags) }
         'restore'  { return (Invoke-LtcCmdProxyRestore) }

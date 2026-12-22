@@ -1,6 +1,6 @@
 # Rutas, configuracion y codigos de salida de LTC.
 
-$script:LtcVersion = '0.1.0'
+$script:LtcVersion = '0.2.0'
 $script:LtcHome = $null
 $script:LtcExit = @{
     OK                  = 0   # correcto
@@ -51,7 +51,16 @@ function Get-LtcConfig {
 }
 
 function Get-LtcSettings {
-    return (Get-LtcConfig -Name 'settings.json')
+    # config/settings.json con un overlay local opcional (data/settings.local.json) para el proxy manual.
+    $s = Get-LtcConfig -Name 'settings.json'
+    $ov = Get-LtcPath 'data/settings.local.json'
+    if (Test-Path -LiteralPath $ov -PathType Leaf) {
+        $o = Read-LtcJsonFile -Path $ov
+        if ($o.psiphon -and $o.psiphon.manualProxy) {
+            $s.psiphon.manualProxy = $o.psiphon.manualProxy
+        }
+    }
+    return $s
 }
 
 # Lee applications.json y, si existe, aplica config\applications.local.json (sustituye o anade por id).

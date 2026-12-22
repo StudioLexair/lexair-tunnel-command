@@ -37,6 +37,8 @@ Sintaxis: `ltc <comando> [subcomando] [opciones]`. Todos los comandos de diagnó
 | `ltc proxy enable --dry-run` | Muestra el cambio previsto. **Sin `--dry-run` no aplica nada** (no implementado). |
 | `ltc proxy disable --dry-run` | Igual, para desactivar. |
 | `ltc proxy restore` | Lista los cambios de proxy registrados por LTC. |
+| `ltc proxy set-manual --http-proxy <127.0.0.1:p> [--socks-proxy <127.0.0.1:p>]` | Define los endpoints de Psiphon a usar (solo loopback). Se guarda en `data\settings.local.json`. Sustituye la detección por puertos. |
+| `ltc proxy clear-manual` | Elimina el proxy manual. |
 
 ## Aplicaciones
 
@@ -45,6 +47,8 @@ Sintaxis: `ltc <comando> [subcomando] [opciones]`. Todos los comandos de diagnó
 | `ltc apps list` | Lista las aplicaciones definidas y su estado. |
 | `ltc apps scan` | Escanea procesos. |
 | `ltc apps inspect <id>` | Detalle: categoría, mecanismo, ejecutable, notas. |
+| `ltc apps set-path <id> <ruta-exe>` | Indica el ejecutable de una aplicación en `config\applications.local.json`. Comprueba que el archivo exista. |
+| `ltc connect <id> [--socks] [--dry-run] [--json]` | Como `launch`, pero con salida JSON estable para agentes (ver [AGENT_MODE.md](AGENT_MODE.md)). |
 | `ltc launch <id> [--socks] [--dry-run]` | Lanza la aplicación con variables de proxy. Requiere proxy validado (código 4 si no). `--socks` usa SOCKS5. `--dry-run` no inicia nada. |
 
 Tras lanzar, LTC indica "configuración aplicada, tráfico NO verificado por LTC". Para verificar, use la propia aplicación o un servicio de comprobación.
@@ -72,7 +76,8 @@ Tras lanzar, LTC indica "configuración aplicada, tráfico NO verificado por LTC
 
 | Comando | Descripción |
 |---|---|
-| `ltc secret set <nombre>` | Guarda un secreto cifrado con DPAPI (usuario actual). No se muestra. |
+| `ltc secret set <nombre>` | Guarda un secreto cifrado con DPAPI (usuario actual). Pide el valor sin mostrarlo. |
+| `ltc secret set <nombre> --stdin` | Lee el valor de una línea por stdin, sin preguntas. Para agentes. |
 | `ltc secret list` | Solo nombres. |
 | `ltc secret delete <nombre>` | Elimina el secreto. |
 | `ltc security audit` | Busca secretos en texto plano dentro de LTC_HOME. |
@@ -87,6 +92,12 @@ Tras lanzar, LTC indica "configuración aplicada, tráfico NO verificado por LTC
 |---|---|
 | `ltc install [--yes]` | Instala en el perfil del usuario. Sin `--yes`, solo muestra el plan. |
 | `ltc uninstall [--yes] [--purge]` | Desinstala. `--purge` borra también datos y copias. |
+
+## Agentes
+
+| Comando | Descripción |
+|---|---|
+| `ltc capabilities --json` | Contrato de la interfaz: comandos disponibles, códigos de salida y garantías. |
 
 ## Otros
 
