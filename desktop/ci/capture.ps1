@@ -29,28 +29,38 @@ while ((Get-Date) -lt $deadline -and $hwnd -eq [IntPtr]::Zero) {
 }
 if ($hwnd -eq [IntPtr]::Zero) { $proc.Kill(); throw "No aparecio la ventana '$Title' en $TimeoutSec s." }
 
-Start-Sleep -Seconds 4   # tiempo para que WebView2 pinte la interfaz
 [void][LtcWin32]::SetForegroundWindow($hwnd)
-Start-Sleep -Milliseconds 500
 $rect = New-Object LtcWin32+RECT
 [void][LtcWin32]::GetWindowRect($hwnd, [ref]$rect)
 $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
 if ($w -lt 200 -or $h -lt 200) { $proc.Kill(); throw "Ventana con tamano no valido: ${w}x${h}" }
 
-$bmp = New-Object System.Drawing.Bitmap $w, $h
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bmp.Size)
-$bmp.Save((Join-Path (Get-Location) $Out), [System.Drawing.Imaging.ImageFormat]::Png)
-
-# Comprobacion: la interfaz usa un fondo oscuro (#0d1117). Si la ventana sale blanca, la UI no se pinto.
-$dark = 0; $total = 0; $colors = @{}
-for ($i = 0; $i -lt 600; $i++) {
-    $x = Get-Random -Minimum 20 -Maximum ($w - 20); $y = Get-Random -Minimum 60 -Maximum ($h - 20)
-    $c = $bmp.GetPixel($x, $y); $total++; $colors["$($c.ToArgb())"] = $true
-    if ($c.R -lt 40 -and $c.G -lt 40 -and $c.B -lt 50) { $dark++ }
+# Espera a que la interfaz se pinte (WebView2 puede tardar en un runner frio). Mide el fondo oscuro (#0d1117).
+function Get-DarkRatio([System.Drawing.Bitmap]$b) {
+    $dark = 0; $total = 0; $colors = @{}
+    for ($i = 0; $i -lt 600; $i++) {
+        $x = Get-Random -Minimum 20 -Maximum ($b.Width - 20); $y = Get-Random -Minimum 60 -Maximum ($b.Height - 20)
+        $c = $b.GetPixel($x, $y); $total++; $colors["$($c.ToArgb())"] = $true
+        if ($c.R -lt 40 -and $c.G -lt 40 -and $c.B -lt 50) { $dark++ }
+    }
+    return @{ Ratio = $dark / $total; Colors = $colors.Count }
 }
-$g.Dispose(); $bmp.Dispose()
+
+$ratio = 0; $colorCount = 0; $waited = 0
+$deadline2 = (Get-Date).AddSeconds(60)
+do {
+    Start-Sleep -Seconds 2
+    $bmp = New-Object System.Drawing.Bitmap $w, $h
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bmp.Size)
+    $m = Get-DarkRatio $bmp
+    $ratio = $m.Ratio; $colorCount = $m.Colors
+    $bmp.Save((Join-Path (Get-Location) $Out), [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose()
+    $waited += 2
+} while ($ratio -lt 0.30 -and (Get-Date) -lt $deadline2)
+
 $proc.Kill()
-$ratio = [math]::Round(100 * $dark / $total, 1)
-Write-Output "Captura guardada: $Out (${w}x${h}). Pixeles oscuros de la UI: $ratio%. Colores distintos: $($colors.Count)"
-if ($dark / $total -lt 0.30) { throw "La captura no muestra la interfaz (pixeles oscuros $ratio%). Ventana en blanco o sin pintar." }
+$pct = [math]::Round(100 * $ratio, 1)
+Write-Output "Captura guardada: $Out (${w}x${h}) tras ${waited} s. Pixeles oscuros de la UI: $pct%. Colores distintos: $colorCount"
+if ($ratio -lt 0.30) { throw "La captura no muestra la interfaz tras ${waited} s (pixeles oscuros $pct%). Ventana en blanco o sin pintar." }
