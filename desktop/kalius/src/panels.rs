@@ -1,0 +1,109 @@
+//! Secciones de la consola. Cada seccion dice si ya esta disponible o si llega en una fase futura.
+use crate::boot::{adapter_line, route_line, Boot};
+use eframe::egui::{self, Color32, RichText};
+
+/// Secciones del panel lateral.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Section {
+    Inicio,
+    Deteccion,
+    Terminal,
+    Herramientas,
+    Ajustes,
+}
+
+impl Section {
+    pub const ALL: [Section; 5] = [Section::Inicio, Section::Deteccion, Section::Terminal, Section::Herramientas, Section::Ajustes];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Section::Inicio => "Inicio",
+            Section::Deteccion => "Detección",
+            Section::Terminal => "Terminal",
+            Section::Herramientas => "Herramientas",
+            Section::Ajustes => "Ajustes",
+        }
+    }
+
+    /// Fase del catalogo en la que llega la seccion. None = ya disponible.
+    pub fn pending_phase(self) -> Option<&'static str> {
+        match self {
+            Section::Inicio | Section::Deteccion => None,
+            Section::Terminal => Some("Fase A: terminal ConPTY"),
+            Section::Herramientas => Some("Fase C: archivos y código"),
+            Section::Ajustes => Some("Fase D: ajustes y Windows"),
+        }
+    }
+}
+
+const MUTED: Color32 = Color32::from_rgb(139, 148, 158);
+const OK: Color32 = Color32::from_rgb(63, 185, 80);
+const WARN: Color32 = Color32::from_rgb(210, 153, 34);
+
+/// Contenido de la seccion activa.
+pub fn show(ui: &mut egui::Ui, section: Section, boot: &Boot) {
+    ui.add_space(8.0);
+    ui.heading(section.title());
+    ui.add_space(4.0);
+    if let Some(phase) = section.pending_phase() {
+        ui.colored_label(WARN, format!("Pendiente · {phase}"));
+        ui.label(RichText::new("Esta sección aún no está construida. Ya está planificada en docs/CATALOGO_MEJORAS.md.").color(MUTED));
+        return;
+    }
+    match section {
+        Section::Inicio => inicio(ui, boot),
+        Section::Deteccion => deteccion(ui, boot),
+        _ => {}
+    }
+}
+
+fn inicio(ui: &mut egui::Ui, boot: &Boot) {
+    ui.label("Consola nativa para Windows. Clic derecho en cualquier zona para ver las acciones disponibles.");
+    ui.add_space(12.0);
+    match &boot.report {
+        Some(r) => {
+            let psi = if r.processes.is_empty() { "no detectado" } else { "detectado" };
+            ui.colored_label(if r.processes.is_empty() { WARN } else { OK }, format!("Psiphon: {psi}"));
+            ui.label(RichText::new("Detectar no es lo mismo que tunelizar: el túnel aún no está implementado.").color(MUTED));
+        }
+        None => {
+            ui.label(RichText::new("Buscando Psiphon y redes…").color(MUTED));
+        }
+    }
+}
+
+fn deteccion(ui: &mut egui::Ui, boot: &Boot) {
+    let Some(r) = &boot.report else {
+        ui.label(RichText::new("Todavía no hay resultados.").color(MUTED));
+        return;
+    };
+    ui.label(RichText::new("Procesos Psiphon").strong());
+    if r.processes.is_empty() {
+        ui.label(RichText::new("(ninguno)").color(MUTED));
+    }
+    for p in &r.processes {
+        ui.label(format!("{}  ·  PID {}", p.name, p.pid));
+    }
+    ui.add_space(8.0);
+    ui.label(RichText::new("Puertos que responden").strong());
+    if r.candidates.is_empty() {
+        ui.label(RichText::new("(ninguno)").color(MUTED));
+    }
+    for c in &r.candidates {
+        ui.label(format!("{}  ·  {}  ·  {}", c.addr, c.socks, c.source));
+    }
+    ui.add_space(8.0);
+    ui.label(RichText::new("Red").strong());
+    for a in &r.adapters {
+        ui.label(adapter_line(a));
+    }
+    if let Some(route) = &r.default_route {
+        ui.label(route_line(route));
+    }
+    if !r.notes.is_empty() {
+        ui.add_space(8.0);
+        for n in &r.notes {
+            ui.colored_label(WARN, n);
+        }
+    }
+}

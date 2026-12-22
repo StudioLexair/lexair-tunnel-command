@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [string]$Out = 'screenshot.png',
     [string]$Title = 'LEXAIR TUNNEL COMMAND',
-    [int]$TimeoutSec = 60
+    [int]$TimeoutSec = 60,
+    [string]$LogPath = (Join-Path $env:LOCALAPPDATA 'LexairTunnelCommand\logs\desktop.log')
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -46,7 +47,7 @@ function Get-DarkRatio([System.Drawing.Bitmap]$b) {
     return @{ Ratio = $dark / $total; Colors = $colors.Count }
 }
 
-$logFile = Join-Path $env:LOCALAPPDATA 'LexairTunnelCommand\logs\desktop.log'
+$logFile = $LogPath
 $ratio = 0; $colorCount = 0; $waited = 0
 $deadline2 = (Get-Date).AddSeconds(60)
 do {

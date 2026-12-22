@@ -1,0 +1,54 @@
+name: gm-kalius-windows
+
+on:
+  push:
+    paths:
+      - "desktop/kalius/**"
+      - "desktop/core/**"
+      - "desktop/ci/capture.ps1"
+      - ".github/workflows/kalius-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/kalius
+
+      - name: Pruebas del nucleo (ltc-core)
+        working-directory: desktop/core
+        run: cargo test --release
+
+      - name: Compilar GM Kalius
+        working-directory: desktop/kalius
+        run: cargo build --release
+
+      - name: Captura de la interfaz
+        shell: pwsh
+        run: pwsh -NoProfile -File desktop/ci/capture.ps1 -Exe desktop/kalius/target/release/gm-kalius.exe -Title "GM Kalius" -Out gm-kalius-screenshot.png -LogPath (Join-Path $env:LOCALAPPDATA 'GMKalius\logs\kalius.log')
+
+      - name: Registro de arranque
+        shell: pwsh
+        if: always()
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA 'GMKalius\logs\kalius.log'
+          if (Test-Path $log) { Copy-Item $log -Destination kalius.log; Get-Content $log } else { Write-Output 'No hay registro.' }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gm-kalius-windows
+          path: |
+            desktop/kalius/target/release/gm-kalius.exe
+            gm-kalius-screenshot.png
+            kalius.log
+          if-no-files-found: warn
