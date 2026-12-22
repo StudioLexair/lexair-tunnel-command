@@ -152,8 +152,13 @@ mod tests {
     fn discover_runs_without_panicking_and_probes_configured_port() {
         // En Linux no hay tasklist/netstat: el informe debe existir, con nota, y sin inventar procesos.
         let rep = discover(&Settings::default());
-        assert!(rep.processes.is_empty());
-        assert!(!rep.notes.is_empty());
+        if cfg!(windows) {
+            // En Windows las herramientas existen: el informe puede tener datos reales; solo se comprueba que no hay pánico.
+            assert!(rep.processes.iter().all(|p| is_psiphon(&p.name)));
+        } else {
+            assert!(rep.processes.is_empty());
+            assert!(!rep.notes.is_empty());
+        }
     }
 
     #[test]
