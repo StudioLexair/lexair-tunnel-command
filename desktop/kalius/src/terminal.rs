@@ -1,7 +1,8 @@
 //! Seccion Terminal: dibuja la pantalla virtual de una sesion y envia el teclado al proceso.
+use crate::hint;
 use crate::keys::{key_bytes, to_rgb};
 use crate::session::Session;
-use eframe::egui::{self, Align2, Color32, Event, FontId, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Align2, Color32, Event, FontId, Key, Pos2, Rect, Sense, Stroke, Vec2};
 
 const FONT_SIZE: f32 = 14.0;
 const CURSOR: Color32 = Color32::from_rgb(88, 166, 255);
@@ -12,6 +13,8 @@ const MUTED: Color32 = Color32::from_rgb(139, 148, 158);
 pub struct TerminalState {
     pub session: Option<Session>,
     pub last_error: Option<String>,
+    /// Texto que el usuario ha escrito en la linea actual (para autocompletar y corregir).
+    pub line: String,
 }
 
 impl TerminalState {
@@ -24,6 +27,7 @@ impl TerminalState {
 
     /// Arranca un programa en una sesion nueva (reemplaza la anterior, que se cierra).
     pub fn start(&mut self, program: &str, args: &[&str]) {
+        self.line.clear();
         // Tamano inicial razonable; se ajusta al tamano real de la ventana en el primer fotograma.
         match Session::spawn(program, args, 30, 120) {
             Ok(s) => {
@@ -48,6 +52,9 @@ pub fn show(ui: &mut egui::Ui, state: &mut TerminalState) {
     let exited = state.session.as_ref().map(|s| s.exited).unwrap_or(true);
     if let Some(session) = state.session.as_mut() {
         toolbar(ui, session);
+        if !exited {
+            hint::show(ui, session, &mut state.line);
+        }
     }
     if exited {
         ui.colored_label(MUTED, "La sesión terminó. Elige otra shell o reinicia esta.");
@@ -57,7 +64,7 @@ pub fn show(ui: &mut egui::Ui, state: &mut TerminalState) {
         return;
     }
     if let Some(session) = state.session.as_mut() {
-        view(ui, session);
+        view(ui, session, &mut state.line);
     }
 }
 
@@ -98,7 +105,7 @@ fn toolbar(ui: &mut egui::Ui, session: &mut Session) {
 }
 
 /// Pinta la pantalla virtual y recoge el teclado mientras el widget tiene el foco.
-fn view(ui: &mut egui::Ui, session: &mut Session) {
+fn view(ui: &mut egui::Ui, session: &mut Session, line: &mut String) {
     let font = FontId::monospace(FONT_SIZE);
     let cell_w = ui.fonts(|f| f.glyph_width(&font, 'M'));
     let cell_h = ui.fonts(|f| f.row_height(&font));
@@ -113,7 +120,7 @@ fn view(ui: &mut egui::Ui, session: &mut Session) {
         resp.request_focus();
     }
     paint(ui, rect, session, cell_w, cell_h, &font);
-    handle_input(ui, session, &resp, cell_h);
+    handle_input(ui, session, &resp, cell_h, line);
 }
 
 fn paint(ui: &egui::Ui, rect: Rect, session: &Session, cell_w: f32, cell_h: f32, font: &FontId) {
@@ -144,16 +151,40 @@ fn paint(ui: &egui::Ui, rect: Rect, session: &Session, cell_w: f32, cell_h: f32,
 }
 
 /// Teclado, pegado y rueda del raton. Solo actua si el widget tiene el foco.
-fn handle_input(ui: &egui::Ui, session: &mut Session, resp: &egui::Response, cell_h: f32) {
+fn handle_input(ui: &egui::Ui, session: &mut Session, resp: &egui::Response, cell_h: f32, line: &mut String) {
     if !resp.has_focus() {
         return;
     }
     let events = ui.input(|i| i.events.clone());
     for ev in events {
         match ev {
-            Event::Text(text) => session.write(text.as_bytes()),
-            Event::Paste(text) => session.write(text.as_bytes()),
+            Event::Text(text) => {
+                line.push_str(&text);
+                session.write(text.as_bytes());
+            }
+            Event::Paste(text) => {
+                line.push_str(&text);
+                session.write(text.as_bytes());
+            }
+            Event::Key { key: Key::Tab, pressed: true, .. } => {
+                // Tab completa el comando sugerido; si no hay sugerencia, va a la shell tal cual.
+                match hint::tab_completion(line) {
+                    Some(suffix) => {
+                        line.push_str(&suffix);
+                        session.write(suffix.as_bytes());
+                    }
+                    None => session.write(b"\t"),
+                }
+            }
             Event::Key { key, pressed: true, modifiers, .. } => {
+                match key {
+                    Key::Enter => line.clear(),
+                    Key::Backspace => {
+                        line.pop();
+                    }
+                    _ if modifiers.ctrl => line.clear(),
+                    _ => {}
+                }
                 if let Some(bytes) = key_bytes(key, modifiers.ctrl) {
                     session.write(&bytes);
                 }

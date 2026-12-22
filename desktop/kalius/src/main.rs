@@ -7,9 +7,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod boot;
+mod hint;
 mod keys;
 mod panels;
 mod session;
+mod suggest;
 mod terminal;
 
 use boot::{Boot, TOTAL_STEPS};
