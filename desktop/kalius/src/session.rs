@@ -121,3 +121,27 @@ impl Drop for Session {
         let _ = self.child.kill();
     }
 }
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Comprueba el camino completo: ConPTY arranca cmd, ejecuta un comando y la salida llega al analizador.
+    #[test]
+    fn conpty_runs_cmd_and_reads_output() {
+        let mut s = Session::spawn("cmd.exe", &["/C", "echo LTC_OK"], 24, 80).expect("no se pudo arrancar ConPTY");
+        let start = Instant::now();
+        loop {
+            s.pump();
+            let text = s.parser.screen().contents();
+            if text.contains("LTC_OK") {
+                break;
+            }
+            if start.elapsed() > Duration::from_secs(15) {
+                panic!("ConPTY no devolvio la salida esperada. Pantalla: {text:?}");
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
