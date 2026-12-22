@@ -64,6 +64,22 @@ jobs:
           if ($status.tunnel_active -ne $false) { throw 'ltc_status no debe afirmar tunel activo.' }
           Write-Output 'MCP: handshake, lista de herramientas y estado correctos.'
 
+      - name: Obtener wintun.dll (version fijada, SHA-256 y firma verificados)
+        shell: pwsh
+        run: |
+          # Version fijada: Wintun 0.14.1 desde wintun.net. Cualquier cambio requiere revisar el nuevo hash.
+          $url = 'https://www.wintun.net/builds/wintun-0.14.1.zip'
+          $expected = '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51'
+          Invoke-WebRequest -Uri $url -OutFile wintun.zip
+          $hash = (Get-FileHash wintun.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $expected) { throw "SHA-256 de wintun.zip no coincide: $hash" }
+          Expand-Archive wintun.zip -DestinationPath wintun-pkg -Force
+          $dll = 'wintun-pkg/wintun/bin/amd64/wintun.dll'
+          $sig = Get-AuthenticodeSignature $dll
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'WireGuard') { throw "Firma de wintun.dll no valida: $($sig.Status)" }
+          Copy-Item $dll desktop/app/src-tauri/target/release/wintun.dll
+          Write-Output "wintun.dll verificada (SHA-256 y firma de $($sig.SignerCertificate.Subject))."
+
       - name: Deteccion de Psiphon y red (informe JSON)
         shell: pwsh
         run: |
@@ -100,4 +116,5 @@ jobs:
             ltc-desktop.log
             discover.json
             mcp-check.txt
+            desktop/app/src-tauri/target/release/wintun.dll
           if-no-files-found: warn

@@ -72,7 +72,7 @@
   function render(s) {
     $('state').textContent = s.label;
     $('socks').textContent = s.psiphon_socks;
-    $('engine').textContent = s.engine;
+    $('engine').textContent = s.engine + ' · wintun.dll ' + s.wintun_dll;
     $('log').textContent = s.log_tail.join('\n') || '(vacío)';
     $('logpath').textContent = 'Archivo: ' + s.log_path;
     const admin = $('admin');

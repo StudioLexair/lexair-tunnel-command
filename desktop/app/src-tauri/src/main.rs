@@ -28,8 +28,19 @@ pub struct StatusDto {
     elevated: bool,
     psiphon_socks: String,
     engine: String,
+    wintun_dll: String,
     log_path: String,
     log_tail: Vec<String>,
+}
+
+/// wintun.dll debe estar junto al .exe. Se comprueba solo su presencia; la verificacion de firma y hash la hace CI.
+fn wintun_dll_status() -> String {
+    let present = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("wintun.dll")))
+        .map(|p| p.is_file())
+        .unwrap_or(false);
+    if present { "presente".into() } else { "ausente".into() }
 }
 
 fn log_path() -> PathBuf {
@@ -60,6 +71,7 @@ impl AppCore {
             elevated: is_elevated(),
             psiphon_socks: self.settings.psiphon_socks.addr(),
             engine,
+            wintun_dll: wintun_dll_status(),
             log_path: self.log.path().display().to_string(),
             log_tail: self.log.tail(30),
         }
