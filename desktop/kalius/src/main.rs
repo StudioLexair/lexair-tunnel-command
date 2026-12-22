@@ -7,7 +7,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod boot;
+mod keys;
 mod panels;
+mod session;
+mod terminal;
 
 use boot::{Boot, TOTAL_STEPS};
 use eframe::egui::{self, Color32, Pos2, RichText, Sense, Stroke, Vec2};
@@ -25,6 +28,7 @@ struct App {
     started: Instant,
     section: Section,
     drawer_open: bool,
+    term: terminal::TerminalState,
 }
 
 impl App {
@@ -34,7 +38,7 @@ impl App {
         visuals.window_fill = SURFACE;
         visuals.selection.bg_fill = ACCENT;
         cc.egui_ctx.set_visuals(visuals);
-        App { boot: Boot::start(), started: Instant::now(), section: Section::Inicio, drawer_open: false }
+        App { boot: Boot::start(), started: Instant::now(), section: Section::Inicio, drawer_open: false, term: terminal::TerminalState::default() }
     }
 
     /// Pantalla de carga: muestra cada comprobacion real conforme termina.
@@ -142,7 +146,11 @@ impl App {
             let background = ui.interact(ui.max_rect(), ui.id().with("background"), Sense::click());
             background.context_menu(|ui| self.context_menu(ui));
             ui.add_space(4.0);
-            panels::show(ui, self.section, &self.boot);
+            if self.section == Section::Terminal {
+                terminal::show(ui, &mut self.term);
+            } else {
+                panels::show(ui, self.section, &self.boot);
+            }
         });
     }
 }
@@ -150,6 +158,7 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.boot.poll();
+        self.term.pump();
         // Animacion suave mientras carga o mientras el panel se mueve.
         ctx.request_repaint_after(Duration::from_millis(33));
         if !self.boot.done {

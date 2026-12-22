@@ -28,8 +28,7 @@ impl Section {
     /// Fase del catalogo en la que llega la seccion. None = ya disponible.
     pub fn pending_phase(self) -> Option<&'static str> {
         match self {
-            Section::Inicio | Section::Deteccion => None,
-            Section::Terminal => Some("Fase A: terminal ConPTY"),
+            Section::Inicio | Section::Deteccion | Section::Terminal => None,
             Section::Herramientas => Some("Fase C: archivos y código"),
             Section::Ajustes => Some("Fase D: ajustes y Windows"),
         }

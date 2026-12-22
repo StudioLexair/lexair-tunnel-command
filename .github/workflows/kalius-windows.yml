@@ -28,6 +28,10 @@ jobs:
         working-directory: desktop/core
         run: cargo test --release
 
+      - name: Pruebas de GM Kalius (teclado, colores)
+        working-directory: desktop/kalius
+        run: cargo test --release
+
       - name: Compilar GM Kalius
         working-directory: desktop/kalius
         run: cargo build --release
