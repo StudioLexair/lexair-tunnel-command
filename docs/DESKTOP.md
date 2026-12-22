@@ -60,3 +60,18 @@ Flujo de comandos: la UI llama a `invoke('probe_psiphon')`. Rust valida el endpo
 ## Sobre "se corta al cambiar de ventana"
 
 No puedo reproducirlo aquí. Causas posibles que hay que comprobar con el registro: que Psiphon cierre o cambie de puerto, que la sesión del agente se pause por inactividad, o que cambie la red al suspender el equipo. El registro de LTC Desktop guarda estos eventos con marca de tiempo para cotejarlos.
+
+## Estado del motor de túnel (Wintun) — fase 2 en curso
+
+Autorizado por el usuario: construir el motor. **No está activo.** Ninguna ruta ni DNS se cambia todavía.
+
+Hecho:
+- `core/src/journal.rs`: diario de cambios con escritura anticipada. Cada cambio se registra con cómo deshacerlo antes de ejecutarse; al deshacer se ejecutan todos los pasos en orden inverso. DNS: se restauran los servidores anteriores o DHCP.
+- Pruebas en Linux y en windows-latest (CI).
+
+Pendiente (no hecho):
+- Carga de `wintun.dll` y creación del adaptador (requiere verificar la versión y la licencia de Wintun).
+- Reenvío de paquetes del adaptador a SOCKS5 de Psiphon (pila TCP/IP en espacio de usuario, DNS).
+- Prueba controlada en un equipo real con copia de seguridad de la red y restauración automática.
+
+Hasta que esto esté probado en el equipo del usuario, la app no debe afirmar que el tráfico pasa por Psiphon.
