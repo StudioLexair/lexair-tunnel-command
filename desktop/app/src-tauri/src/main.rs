@@ -127,6 +127,12 @@ fn set_tunnel(enabled: bool, core: State<AppCore>) -> StatusDto {
     core.dto()
 }
 
+/// La interfaz avisa al cargar. Sirve para saber si el JavaScript llego a ejecutarse.
+#[tauri::command]
+fn ui_ready(core: State<AppCore>) {
+    core.log.write("INFO", "UI lista (JavaScript cargado)");
+}
+
 fn main() {
     let core = AppCore {
         settings: Settings::default(),
@@ -137,7 +143,7 @@ fn main() {
     core.log.write("INFO", "LTC desktop iniciado");
     tauri::Builder::default()
         .manage(core)
-        .invoke_handler(tauri::generate_handler![status, probe_psiphon, set_tunnel])
+        .invoke_handler(tauri::generate_handler![status, probe_psiphon, set_tunnel, ui_ready])
         .run(tauri::generate_context!())
         .expect("error al iniciar LTC");
 }

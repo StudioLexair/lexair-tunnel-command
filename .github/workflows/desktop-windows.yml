@@ -48,6 +48,16 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File desktop/ci/capture.ps1 -Exe desktop/app/src-tauri/target/release/ltc-desktop.exe -Out ltc-desktop-screenshot.png
 
+      - name: Registro de la app durante la captura
+        shell: pwsh
+        if: always()
+        run: |
+          $log = Join-Path $env:LOCALAPPDATA 'LexairTunnelCommand\logs\desktop.log'
+          if (Test-Path $log) { Get-Content $log -Tail 40 } else { Write-Output 'No hay registro de la app.' }
+          if (-not (Test-Path $log) -or -not (Select-String -Path $log -Pattern 'UI lista' -Quiet)) {
+            throw 'La interfaz no llego a cargar su JavaScript (falta "UI lista" en el registro).'
+          }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

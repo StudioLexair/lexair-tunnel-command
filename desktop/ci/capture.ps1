@@ -42,13 +42,15 @@ $g = [System.Drawing.Graphics]::FromImage($bmp)
 $g.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bmp.Size)
 $bmp.Save((Join-Path (Get-Location) $Out), [System.Drawing.Imaging.ImageFormat]::Png)
 
-# Comprobacion: la captura debe tener varios colores distintos (no es una ventana en blanco o negra).
-$colors = @{}
-for ($i = 0; $i -lt 400; $i++) {
-    $x = Get-Random -Minimum 0 -Maximum $w; $y = Get-Random -Minimum 0 -Maximum $h
-    $c = $bmp.GetPixel($x, $y); $colors["$($c.ToArgb())"] = $true
+# Comprobacion: la interfaz usa un fondo oscuro (#0d1117). Si la ventana sale blanca, la UI no se pinto.
+$dark = 0; $total = 0; $colors = @{}
+for ($i = 0; $i -lt 600; $i++) {
+    $x = Get-Random -Minimum 20 -Maximum ($w - 20); $y = Get-Random -Minimum 60 -Maximum ($h - 20)
+    $c = $bmp.GetPixel($x, $y); $total++; $colors["$($c.ToArgb())"] = $true
+    if ($c.R -lt 40 -and $c.G -lt 40 -and $c.B -lt 50) { $dark++ }
 }
 $g.Dispose(); $bmp.Dispose()
 $proc.Kill()
-Write-Output "Captura guardada: $Out (${w}x${h}), colores distintos en muestra: $($colors.Count)"
-if ($colors.Count -lt 5) { throw 'La captura parece en blanco: la interfaz no se pinto.' }
+$ratio = [math]::Round(100 * $dark / $total, 1)
+Write-Output "Captura guardada: $Out (${w}x${h}). Pixeles oscuros de la UI: $ratio%. Colores distintos: $($colors.Count)"
+if ($dark / $total -lt 0.30) { throw "La captura no muestra la interfaz (pixeles oscuros $ratio%). Ventana en blanco o sin pintar." }

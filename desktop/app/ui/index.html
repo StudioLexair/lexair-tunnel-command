@@ -88,6 +88,7 @@
   $('probe').onclick = () => run('probe_psiphon');
   $('on').onclick = () => run('set_tunnel', { enabled: true });
   $('off').onclick = () => run('set_tunnel', { enabled: false });
+  invoke('ui_ready').catch(() => {});
   run('status');
 </script>
 </body>
