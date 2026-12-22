@@ -58,7 +58,10 @@ jobs:
           $out | Set-Content -Encoding utf8 mcp-check.txt
           $out
           if ($out.Count -ne 3) { throw "El servidor MCP devolvio $($out.Count) respuestas (se esperaban 3)." }
-          if (-not ($out -match 'ltc_discover') -or -not ($out -match '"tunnel_active":false')) { throw 'Respuesta MCP incompleta.' }
+          $tools = ($out[1] | ConvertFrom-Json).result.tools.name
+          if ($tools -notcontains 'ltc_discover') { throw 'tools/list no incluye ltc_discover.' }
+          $status = ($out[2] | ConvertFrom-Json).result.content[0].text | ConvertFrom-Json
+          if ($status.tunnel_active -ne $false) { throw 'ltc_status no debe afirmar tunel activo.' }
           Write-Output 'MCP: handshake, lista de herramientas y estado correctos.'
 
       - name: Deteccion de Psiphon y red (informe JSON)
