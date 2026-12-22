@@ -44,6 +44,23 @@ jobs:
           if (-not $found) { throw 'El .exe no contiene requireAdministrator en su manifiesto.' }
           Write-Output 'Manifiesto de administrador presente.'
 
+      - name: Prueba del servidor MCP (handshake y herramientas)
+        shell: pwsh
+        run: |
+          $mcp = 'desktop/app/src-tauri/target/release/ltc-mcp.exe'
+          $lines = @(
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}',
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list"}',
+            '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ltc_status","arguments":{}}}'
+          )
+          $out = $lines | & $mcp
+          $out | Set-Content -Encoding utf8 mcp-check.txt
+          $out
+          if ($out.Count -ne 3) { throw "El servidor MCP devolvio $($out.Count) respuestas (se esperaban 3)." }
+          if (-not ($out -match 'ltc_discover') -or -not ($out -match '"tunnel_active":false')) { throw 'Respuesta MCP incompleta.' }
+          Write-Output 'MCP: handshake, lista de herramientas y estado correctos.'
+
       - name: Deteccion de Psiphon y red (informe JSON)
         shell: pwsh
         run: |
@@ -79,4 +96,5 @@ jobs:
             ltc-desktop-screenshot.png
             ltc-desktop.log
             discover.json
+            mcp-check.txt
           if-no-files-found: warn

@@ -55,8 +55,8 @@
   </section>
   <section class="wide">
     <h2>Detección (Psiphon y red)</h2>
-    <div style="margin-bottom:10px"><button id="discover" class="primary">Buscar Psiphon y redes</button></div>
-    <div id="disc" class="note">Pulsa el botón para leer procesos, puertos y adaptadores. Solo lectura.</div>
+    <div style="margin-bottom:10px"><button id="discover" class="primary">Buscar de nuevo</button></div>
+    <div id="disc" class="note">Buscando Psiphon, puertos y redes… (solo lectura)</div>
   </section>
   <section class="wide">
     <h2>Registro reciente</h2>
@@ -104,16 +104,18 @@
   }
 
   $('probe').onclick = () => run('probe_psiphon');
-  $('discover').onclick = async () => {
+  async function runDiscovery() {
     try {
       const r = await invoke('discover_network');
       $('disc').innerHTML = renderDiscovery(r);
     } catch (e) { $('disc').textContent = 'Error interno: ' + e; }
-  };
+  }
+  $('discover').onclick = runDiscovery;
   $('on').onclick = () => run('set_tunnel', { enabled: true });
   $('off').onclick = () => run('set_tunnel', { enabled: false });
   // 'UI lista' se registra solo cuando el estado ya se ha pintado (la captura de CI depende de ello).
-  run('status').then(() => invoke('ui_ready')).catch(() => {});
+  // La deteccion es de solo lectura: se lanza sola al abrir para que el estado de Psiphon y la red se vea enseguida.
+  run('status').then(runDiscovery).then(() => invoke('ui_ready')).catch(() => {});
 </script>
 </body>
 </html>

@@ -3,6 +3,9 @@
 ## 0.3.0 (2026-12-22)
 
 Aplicación de escritorio (en desarrollo).
+- Detección de Psiphon (procesos, puertos en escucha, SOCKS5 habituales), adaptadores y ruta por defecto. Solo lectura. Se lanza al abrir la app.
+- Servidor MCP por stdio (`ltc-mcp.exe`) con 4 herramientas de solo lectura. Ver `docs/MCP.md`.
+- El motor Wintun sigue pendiente: no cambia rutas ni DNS.
 
 - `desktop/core` (Rust): prueba SOCKS5 real, estados, registro con redacción, plan de rutas y contrato del motor. 12 pruebas OK en Linux.
 - `desktop/app` (Tauri): ventana nativa con manifiesto de administrador (`requireAdministrator`).
