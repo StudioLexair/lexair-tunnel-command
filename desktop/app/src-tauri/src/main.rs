@@ -141,7 +141,13 @@ fn main() {
         engine: Mutex::new(Box::new(PendingEngine)),
     };
     core.log.write("INFO", "LTC desktop iniciado");
+    let page_log_path = log_path();
     tauri::Builder::default()
+        // Diagnostico: registra cada etapa de carga de la pagina (inicio, fin) y su URL.
+        .on_page_load(move |_webview, payload| {
+            let log = ltc_core::log::EventLog::new(page_log_path.clone());
+            log.write("INFO", &format!("Pagina {:?}: {}", payload.event(), payload.url()));
+        })
         .manage(core)
         .invoke_handler(tauri::generate_handler![status, probe_psiphon, set_tunnel, ui_ready])
         .run(tauri::generate_context!())

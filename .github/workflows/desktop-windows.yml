@@ -53,7 +53,10 @@ jobs:
         if: always()
         run: |
           $log = Join-Path $env:LOCALAPPDATA 'LexairTunnelCommand\logs\desktop.log'
-          if (Test-Path $log) { Get-Content $log -Tail 40 } else { Write-Output 'No hay registro de la app.' }
+          if (Test-Path $log) { Get-Content $log } else { Write-Output 'No hay registro de la app.' }
+          if (Test-Path $log) { Copy-Item $log -Destination ltc-desktop.log }
+          $wv = Join-Path $env:LOCALAPPDATA 'com.studiolexair.ltc\EBWebView'
+          if (Test-Path $wv) { Write-Output "WebView2 creo su perfil en $wv"; Get-ChildItem $wv -Recurse -Depth 1 | Select-Object -First 30 FullName } else { Write-Output 'WebView2 no creo su perfil (el motor no se inicializo).' }
           if (-not (Test-Path $log) -or -not (Select-String -Path $log -Pattern 'UI lista' -Quiet)) {
             throw 'La interfaz no llego a cargar su JavaScript (falta "UI lista" en el registro).'
           }
@@ -65,4 +68,5 @@ jobs:
           path: |
             desktop/app/src-tauri/target/release/ltc-desktop.exe
             ltc-desktop-screenshot.png
+            ltc-desktop.log
           if-no-files-found: warn
