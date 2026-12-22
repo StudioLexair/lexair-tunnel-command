@@ -1,0 +1,14 @@
+//! Nucleo de LTC (sin GUI). Compila y se prueba en Linux y Windows.
+//! - settings: valores por defecto y validacion de endpoints locales.
+//! - probe: comprobacion real de un proxy SOCKS5 (handshake), sin afirmar trafico.
+//! - state: maquina de estados del tunel.
+//! - log: registro de eventos con marca de tiempo y redaccion de secretos.
+//! - plan: plan de rutas (solo texto; no se ejecuta aqui).
+//! - engine: contrato del motor de tunel. El motor real aun no existe (fase 2).
+
+pub mod engine;
+pub mod log;
+pub mod plan;
+pub mod probe;
+pub mod settings;
+pub mod state;

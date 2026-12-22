@@ -1,0 +1,10 @@
+[package]
+name = "ltc-core"
+version = "0.3.0"
+edition = "2021"
+description = "Nucleo de LEXAIR TUNNEL COMMAND: deteccion de Psiphon, estado, registro y plan de rutas."
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

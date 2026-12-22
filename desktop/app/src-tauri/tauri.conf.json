@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "LEXAIR TUNNEL COMMAND",
+  "version": "0.3.0",
+  "identifier": "com.studiolexair.ltc",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      { "title": "LEXAIR TUNNEL COMMAND", "width": 1000, "height": 700, "minWidth": 800, "minHeight": 560, "resizable": true }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": { "active": false, "targets": "all", "icon": ["icons/icon.ico"] }
+}

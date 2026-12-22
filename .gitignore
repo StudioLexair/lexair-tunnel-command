@@ -15,3 +15,7 @@ tests/tmp/
 Thumbs.db
 .vscode/
 .idea/
+
+# Compilacion de la aplicacion Rust
+target/
+desktop/**/target/

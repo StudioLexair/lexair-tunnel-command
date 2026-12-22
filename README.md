@@ -49,6 +49,10 @@ Para instalarlo, consulte [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 Consulte [docs/TESTING.md](docs/TESTING.md) para el detalle.
 
+## Aplicación de escritorio (en desarrollo)
+
+LTC Desktop es una aplicación nativa para Windows (Rust + Tauri) que pide permisos de administrador al abrirse. La fase 1 (ventana, comprobación de Psiphon, registro) está lista. El túnel de todo el equipo es la fase 2 y todavía no está implementado. Ver [docs/DESKTOP.md](docs/DESKTOP.md).
+
 ## Documentación
 
 - [Instalación](docs/INSTALLATION.md)
@@ -56,6 +60,7 @@ Consulte [docs/TESTING.md](docs/TESTING.md) para el detalle.
 - [Referencia de comandos](docs/COMMAND_REFERENCE.md)
 - [Enrutamiento de proxy](docs/PROXY_ROUTING.md)
 - [Seguridad](docs/SECURITY.md)
+- [Aplicación de escritorio](docs/DESKTOP.md)
 - [Modo agente](docs/AGENT_MODE.md)
 - [Pruebas](docs/TESTING.md)
 - [Hoja de ruta](docs/ROADMAP.md)
