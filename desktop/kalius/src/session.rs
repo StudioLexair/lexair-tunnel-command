@@ -1,3 +1,4 @@
+#![allow(dead_code)] // Reservado para el modo interactivo (pantalla completa de programas como vim).
 //! Sesion de terminal real: un proceso (cmd, PowerShell, WSL...) dentro de un pseudo-terminal.
 //! En Windows el pseudo-terminal es ConPTY (Windows 10 1809 o posterior). Un hilo lee la salida
 //! del proceso y la entrega a la interfaz; el analizador VT (vt100) mantiene la pantalla.

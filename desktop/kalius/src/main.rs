@@ -10,7 +10,9 @@ mod boot;
 mod hint;
 mod keys;
 mod panels;
+mod run;
 mod session;
+mod shell;
 mod suggest;
 mod terminal;
 
@@ -35,6 +37,8 @@ struct App {
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        // Siempre tema oscuro: ignora el tema claro del sistema.
+        cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
         let mut visuals = egui::Visuals::dark();
         visuals.panel_fill = PANEL;
         visuals.window_fill = SURFACE;

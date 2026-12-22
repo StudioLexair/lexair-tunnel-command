@@ -1,6 +1,5 @@
 //! Barra de ayuda de la terminal: autocompletado (Tab) y correccion con confirmacion.
 //! Solo se sugiere la primera palabra (el comando). Nada se escribe en la shell sin accion del usuario.
-use crate::session::Session;
 use crate::suggest;
 use eframe::egui::{self, Color32, RichText};
 
@@ -23,9 +22,10 @@ pub fn tab_completion(line: &str) -> Option<String> {
     suggest::completion_suffix(word, cand)
 }
 
-/// Muestra la sugerencia o la correccion. La correccion solo escribe al pulsar el boton.
-pub fn show(ui: &mut egui::Ui, session: &mut Session, line: &mut String) {
-    let Some(word) = command_word(line).map(str::to_string) else {
+/// Muestra la sugerencia o la correccion sobre el campo de comando.
+/// La correccion solo reemplaza el texto al pulsar el boton; nunca ejecuta nada.
+pub fn show(ui: &mut egui::Ui, input: &mut String) {
+    let Some(word) = command_word(input).map(str::to_string) else {
         return;
     };
     if let Some(cand) = suggest::suggestions(&word, 1).into_iter().next() {
@@ -36,11 +36,7 @@ pub fn show(ui: &mut egui::Ui, session: &mut Session, line: &mut String) {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("¿Quisiste decir «{fix}»?")).small().color(MUTED));
             if ui.small_button(RichText::new(format!("Corregir a {fix}")).color(ACCENT)).clicked() {
-                // Borra la palabra escrita (retroceso por cada caracter) y escribe la correccion.
-                let mut bytes = vec![0x08u8; word.chars().count()];
-                bytes.extend_from_slice(fix.as_bytes());
-                session.write(&bytes);
-                *line = fix.to_string();
+                *input = fix.to_string();
             }
         });
     }

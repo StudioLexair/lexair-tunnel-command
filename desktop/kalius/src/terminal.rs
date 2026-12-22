@@ -1,202 +1,202 @@
-//! Seccion Terminal: dibuja la pantalla virtual de una sesion y envia el teclado al proceso.
+//! Terminal de GM Kalius: una sola consola propia. Escribes un comando, la app decide en que
+//! interprete ejecutarlo (cmd, PowerShell, WSL) y la salida aparece aqui mismo. No abre otras ventanas.
 use crate::hint;
-use crate::keys::{key_bytes, to_rgb};
-use crate::session::Session;
-use eframe::egui::{self, Align2, Color32, Event, FontId, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use crate::run::{Event, Job};
+use crate::shell::{self, Route};
+use eframe::egui::{self, Color32, FontId, Key, Modifiers, RichText, ScrollArea, TextEdit};
+use std::path::PathBuf;
 
-const FONT_SIZE: f32 = 14.0;
-const CURSOR: Color32 = Color32::from_rgb(88, 166, 255);
+const TEXT: Color32 = Color32::from_rgb(201, 209, 217);
+const ACCENT: Color32 = Color32::from_rgb(88, 166, 255);
 const MUTED: Color32 = Color32::from_rgb(139, 148, 158);
+const ERROR: Color32 = Color32::from_rgb(248, 81, 73);
+const OK: Color32 = Color32::from_rgb(63, 185, 80);
+/// Lineas maximas que se guardan en pantalla.
+const MAX_LOG: usize = 5000;
 
-/// Estado de la seccion: una sesion activa y el ultimo error al arrancar.
-#[derive(Default)]
+/// Una linea de la salida.
+pub enum Entry {
+    Prompt(String),
+    Out(String),
+    Err(String),
+    Info(String),
+}
+
+/// Estado de la terminal.
 pub struct TerminalState {
-    pub session: Option<Session>,
-    pub last_error: Option<String>,
-    /// Texto que el usuario ha escrito en la linea actual (para autocompletar y corregir).
-    pub line: String,
+    pub cwd: PathBuf,
+    pub input: String,
+    pub log: Vec<Entry>,
+    history: Vec<String>,
+    hist_pos: Option<usize>,
+    job: Option<Job>,
+    focus_next: bool,
+}
+
+impl Default for TerminalState {
+    fn default() -> Self {
+        let cwd = std::env::var_os("USERPROFILE")
+            .or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        TerminalState {
+            cwd,
+            input: String::new(),
+            log: vec![Entry::Info("GM Kalius · escribe un comando. cmd, PowerShell y WSL se detectan solos.".into())],
+            history: Vec::new(),
+            hist_pos: None,
+            job: None,
+            focus_next: true,
+        }
+    }
 }
 
 impl TerminalState {
-    /// Lee la salida pendiente de la sesion activa. Se llama en cada fotograma.
+    /// Recoge la salida pendiente del comando en marcha. Se llama en cada fotograma.
     pub fn pump(&mut self) {
-        if let Some(s) = self.session.as_mut() {
-            s.pump();
+        let Some(job) = self.job.as_mut() else { return };
+        for ev in job.poll() {
+            match ev {
+                Event::Line { err: false, text } => self.push(Entry::Out(text)),
+                Event::Line { err: true, text } => self.push(Entry::Err(text)),
+                Event::Done(code) => {
+                    let msg = match code {
+                        Some(0) => "listo".to_string(),
+                        Some(c) => format!("terminó con código {c}"),
+                        None => "terminó sin código de salida".to_string(),
+                    };
+                    self.push(Entry::Info(msg));
+                    self.job = None;
+                    break;
+                }
+            }
         }
     }
 
-    /// Arranca un programa en una sesion nueva (reemplaza la anterior, que se cierra).
-    pub fn start(&mut self, program: &str, args: &[&str]) {
-        self.line.clear();
-        // Tamano inicial razonable; se ajusta al tamano real de la ventana en el primer fotograma.
-        match Session::spawn(program, args, 30, 120) {
-            Ok(s) => {
-                self.session = Some(s);
-                self.last_error = None;
-            }
-            Err(e) => {
-                self.session = None;
-                self.last_error = Some(e);
+    fn push(&mut self, e: Entry) {
+        self.log.push(e);
+        if self.log.len() > MAX_LOG {
+            let excess = self.log.len() - MAX_LOG;
+            self.log.drain(..excess);
+        }
+    }
+
+    /// Ejecuta la linea del campo de comando y la deja en el historial.
+    fn submit(&mut self) {
+        let line = self.input.trim().to_string();
+        self.input.clear();
+        self.hist_pos = None;
+        if line.is_empty() {
+            return;
+        }
+        self.history.push(line.clone());
+        self.push(Entry::Prompt(format!("{} > {line}", self.cwd.display())));
+        match shell::route(&line) {
+            Route::Empty => {}
+            Route::Clear => self.log.clear(),
+            Route::Cd(arg) => self.change_dir(&arg),
+            route => {
+                if self.job.is_some() {
+                    self.push(Entry::Info("Espera a que termine el comando actual.".into()));
+                    return;
+                }
+                match Job::start(&route, &self.cwd) {
+                    Ok(job) => self.job = Some(job),
+                    Err(e) => self.push(Entry::Err(e)),
+                }
             }
         }
+    }
+
+    fn change_dir(&mut self, arg: &str) {
+        if arg.is_empty() {
+            let shown = self.cwd.display().to_string();
+            self.push(Entry::Info(shown));
+            return;
+        }
+        let target = shell::resolve_cd(&self.cwd, arg);
+        if target.is_dir() {
+            self.cwd = target;
+        } else {
+            self.push(Entry::Err(format!("No se encuentra la carpeta: {}", target.display())));
+        }
+    }
+
+    /// Flechas arriba/abajo recorren el historial de comandos.
+    fn history_step(&mut self, older: bool) {
+        if self.history.is_empty() {
+            return;
+        }
+        let next = match (self.hist_pos, older) {
+            (None, true) => self.history.len() - 1,
+            (None, false) => return,
+            (Some(i), true) => i.saturating_sub(1),
+            (Some(i), false) if i + 1 < self.history.len() => i + 1,
+            (Some(_), false) => {
+                self.hist_pos = None;
+                self.input.clear();
+                return;
+            }
+        };
+        self.hist_pos = Some(next);
+        self.input = self.history[next].clone();
     }
 }
 
-/// Dibuja la seccion Terminal completa.
-pub fn show(ui: &mut egui::Ui, state: &mut TerminalState) {
+/// Dibuja la terminal: salida con desplazamiento, ayuda y campo de comando.
+pub fn show(ui: &mut egui::Ui, st: &mut TerminalState) {
     ui.add_space(4.0);
-    if state.session.is_none() {
-        start_menu(ui, state);
-        return;
-    }
-    let exited = state.session.as_ref().map(|s| s.exited).unwrap_or(true);
-    if let Some(session) = state.session.as_mut() {
-        toolbar(ui, session);
-        if !exited {
-            hint::show(ui, session, &mut state.line);
-        }
-    }
-    if exited {
-        ui.colored_label(MUTED, "La sesión terminó. Elige otra shell o reinicia esta.");
-        if let Some(err) = &state.last_error {
-            ui.colored_label(Color32::from_rgb(248, 81, 73), err);
-        }
-        return;
-    }
-    if let Some(session) = state.session.as_mut() {
-        view(ui, session, &mut state.line);
-    }
+    let footer = 64.0;
+    let mono = FontId::monospace(14.0);
+    ScrollArea::vertical()
+        .stick_to_bottom(true)
+        .auto_shrink([false, false])
+        .max_height((ui.available_height() - footer).max(60.0))
+        .show(ui, |ui| {
+            for e in &st.log {
+                let text = match e {
+                    Entry::Prompt(t) => RichText::new(t).font(mono.clone()).color(ACCENT).strong(),
+                    Entry::Out(t) => RichText::new(t).font(mono.clone()).color(TEXT),
+                    Entry::Err(t) => RichText::new(t).font(mono.clone()).color(ERROR),
+                    Entry::Info(t) => RichText::new(t).font(mono.clone()).color(MUTED),
+                };
+                ui.label(text);
+            }
+        });
+    hint::show(ui, &mut st.input);
+    input_row(ui, st, &mono);
 }
 
-fn start_menu(ui: &mut egui::Ui, state: &mut TerminalState) {
-    ui.heading("Terminal");
-    ui.add_space(6.0);
-    ui.label(egui::RichText::new("Elige una shell. Se abre dentro de la ventana, con su propio pseudo-terminal.").color(MUTED));
-    ui.add_space(10.0);
-    if ui.button("Abrir cmd").clicked() {
-        state.start("cmd.exe", &[]);
-    }
-    if ui.button("Abrir PowerShell (Windows PowerShell 5.1)").clicked() {
-        state.start("powershell.exe", &["-NoLogo"]);
-    }
-    if ui.button("Abrir PowerShell 7 (pwsh, si está instalado)").clicked() {
-        state.start("pwsh.exe", &["-NoLogo"]);
-    }
-    if ui.button("Abrir WSL").clicked() {
-        state.start("wsl.exe", &[]);
-    }
-    if let Some(err) = &state.last_error {
-        ui.add_space(8.0);
-        ui.colored_label(Color32::from_rgb(248, 81, 73), err);
-    }
-}
-
-fn toolbar(ui: &mut egui::Ui, session: &mut Session) {
+fn input_row(ui: &mut egui::Ui, st: &mut TerminalState, mono: &FontId) {
+    let busy = st.job.is_some();
     ui.horizontal(|ui| {
-        if ui.button("Cerrar sesión").clicked() {
-            session.kill();
+        let prompt = if busy { "…" } else { ">" };
+        ui.label(RichText::new(format!("{} {prompt}", st.cwd.display())).font(mono.clone()).color(OK));
+        let edit = TextEdit::singleline(&mut st.input)
+            .font(mono.clone())
+            .desired_width(f32::INFINITY)
+            .hint_text("escribe un comando…");
+        let resp = ui.add(edit);
+        if st.focus_next {
+            resp.request_focus();
+            st.focus_next = false;
         }
-        if ui.button("Ir al final").clicked() {
-            session.parser.set_scrollback(0);
+        if resp.has_focus() {
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab)) {
+                if let Some(suffix) = hint::tab_completion(&st.input) {
+                    st.input.push_str(&suffix);
+                }
+            }
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
+                st.history_step(true);
+            }
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
+                st.history_step(false);
+            }
         }
-        ui.label(egui::RichText::new(format!("{} x {}", session.size.1, session.size.0)).color(MUTED).small());
+        if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+            st.submit();
+            st.focus_next = true;
+        }
     });
-    ui.add_space(4.0);
-}
-
-/// Pinta la pantalla virtual y recoge el teclado mientras el widget tiene el foco.
-fn view(ui: &mut egui::Ui, session: &mut Session, line: &mut String) {
-    let font = FontId::monospace(FONT_SIZE);
-    let cell_w = ui.fonts(|f| f.glyph_width(&font, 'M'));
-    let cell_h = ui.fonts(|f| f.row_height(&font));
-    let avail = ui.available_size();
-    let rows = ((avail.y / cell_h).floor() as u16).max(4);
-    let cols = ((avail.x / cell_w).floor() as u16).max(20);
-    session.resize(rows, cols);
-
-    let size = Vec2::new(cols as f32 * cell_w, rows as f32 * cell_h);
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    if resp.clicked() || !resp.has_focus() {
-        resp.request_focus();
-    }
-    paint(ui, rect, session, cell_w, cell_h, &font);
-    handle_input(ui, session, &resp, cell_h, line);
-}
-
-fn paint(ui: &egui::Ui, rect: Rect, session: &Session, cell_w: f32, cell_h: f32, font: &FontId) {
-    let painter = ui.painter_at(rect);
-    let screen = session.parser.screen();
-    let (rows, cols) = screen.size();
-    painter.rect_filled(rect, 0.0, Color32::from_rgb(12, 12, 12));
-    for r in 0..rows {
-        for c in 0..cols {
-            let Some(cell) = screen.cell(r, c) else { continue };
-            let min = Pos2::new(rect.left() + c as f32 * cell_w, rect.top() + r as f32 * cell_h);
-            let cell_rect = Rect::from_min_size(min, Vec2::new(cell_w, cell_h));
-            let bg = to_rgb(cell.bgcolor(), false);
-            if bg != Color32::from_rgb(12, 12, 12) {
-                painter.rect_filled(cell_rect, 0.0, bg);
-            }
-            let text = cell.contents();
-            if !text.is_empty() {
-                painter.text(min, Align2::LEFT_TOP, text, font.clone(), to_rgb(cell.fgcolor(), true));
-            }
-        }
-    }
-    if !screen.hide_cursor() && screen.scrollback() == 0 {
-        let (cr, cc) = screen.cursor_position();
-        let min = Pos2::new(rect.left() + cc as f32 * cell_w, rect.top() + cr as f32 * cell_h);
-        painter.rect_stroke(Rect::from_min_size(min, Vec2::new(cell_w, cell_h)), 0.0, Stroke::new(1.5, CURSOR));
-    }
-}
-
-/// Teclado, pegado y rueda del raton. Solo actua si el widget tiene el foco.
-fn handle_input(ui: &egui::Ui, session: &mut Session, resp: &egui::Response, cell_h: f32, line: &mut String) {
-    if !resp.has_focus() {
-        return;
-    }
-    let events = ui.input(|i| i.events.clone());
-    for ev in events {
-        match ev {
-            Event::Text(text) => {
-                line.push_str(&text);
-                session.write(text.as_bytes());
-            }
-            Event::Paste(text) => {
-                line.push_str(&text);
-                session.write(text.as_bytes());
-            }
-            Event::Key { key: Key::Tab, pressed: true, .. } => {
-                // Tab completa el comando sugerido; si no hay sugerencia, va a la shell tal cual.
-                match hint::tab_completion(line) {
-                    Some(suffix) => {
-                        line.push_str(&suffix);
-                        session.write(suffix.as_bytes());
-                    }
-                    None => session.write(b"\t"),
-                }
-            }
-            Event::Key { key, pressed: true, modifiers, .. } => {
-                match key {
-                    Key::Enter => line.clear(),
-                    Key::Backspace => {
-                        line.pop();
-                    }
-                    _ if modifiers.ctrl => line.clear(),
-                    _ => {}
-                }
-                if let Some(bytes) = key_bytes(key, modifiers.ctrl) {
-                    session.write(&bytes);
-                }
-            }
-            _ => {}
-        }
-    }
-    let scroll = ui.input(|i| i.raw_scroll_delta.y);
-    if resp.hovered() && scroll.abs() > 0.0 {
-        let lines = (scroll / cell_h).round() as i32;
-        if lines != 0 {
-            session.scroll(-lines * 3);
-        }
-    }
 }

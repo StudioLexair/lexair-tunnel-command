@@ -1,3 +1,4 @@
+#![allow(dead_code)] // Reservado para el modo interactivo (pantalla completa de programas como vim).
 //! Traduccion de teclas y colores de la terminal. Funciones puras, con pruebas.
 use eframe::egui::{Color32, Key};
 
