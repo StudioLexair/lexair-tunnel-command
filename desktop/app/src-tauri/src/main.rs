@@ -6,6 +6,7 @@ use ltc_core::{
     engine::{PendingEngine, TunnelEngine},
     log::EventLog,
     probe::{socks5_method_probe, Socks5Result},
+    discover::{discover, Report},
     settings::{validate_local, Settings},
     state::TunnelState,
 };
@@ -127,6 +128,14 @@ fn set_tunnel(enabled: bool, core: State<AppCore>) -> StatusDto {
     core.dto()
 }
 
+/// Busca Psiphon (procesos, puertos) y la red del equipo. Solo lectura: no cambia rutas ni proxies.
+#[tauri::command]
+fn discover_network(core: State<AppCore>) -> Report {
+    let rep = discover(&core.settings);
+    core.log.write("INFO", &format!("Deteccion: {} procesos Psiphon, {} candidatos SOCKS5, {} adaptadores", rep.processes.len(), rep.candidates.len(), rep.adapters.len()));
+    rep
+}
+
 /// La interfaz avisa al cargar. Sirve para saber si el JavaScript llego a ejecutarse.
 #[tauri::command]
 fn ui_ready(core: State<AppCore>) {
@@ -134,6 +143,17 @@ fn ui_ready(core: State<AppCore>) {
 }
 
 fn main() {
+    // Modo sin ventana para CI y diagnostico: escribe el informe de deteccion en JSON y sale.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(pos) = args.iter().position(|a| a == "--discover") {
+        let out = args.get(pos + 1).cloned().unwrap_or_else(|| "discover.json".into());
+        let rep = discover(&Settings::default());
+        let json = serde_json::to_string_pretty(&rep).unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}"));
+        if std::fs::write(&out, json).is_err() {
+            std::process::exit(1);
+        }
+        return;
+    }
     let core = AppCore {
         settings: Settings::default(),
         state: Mutex::new(TunnelState::Idle),
@@ -149,7 +169,7 @@ fn main() {
             log.write("INFO", &format!("Pagina {:?}: {}", payload.event(), payload.url()));
         })
         .manage(core)
-        .invoke_handler(tauri::generate_handler![status, probe_psiphon, set_tunnel, ui_ready])
+        .invoke_handler(tauri::generate_handler![status, probe_psiphon, set_tunnel, ui_ready, discover_network])
         .run(tauri::generate_context!())
         .expect("error al iniciar LTC");
 }

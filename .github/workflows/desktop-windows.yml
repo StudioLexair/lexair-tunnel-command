@@ -44,6 +44,13 @@ jobs:
           if (-not $found) { throw 'El .exe no contiene requireAdministrator en su manifiesto.' }
           Write-Output 'Manifiesto de administrador presente.'
 
+      - name: Deteccion de Psiphon y red (informe JSON)
+        shell: pwsh
+        run: |
+          & desktop/app/src-tauri/target/release/ltc-desktop.exe --discover discover.json
+          if (-not (Test-Path discover.json)) { throw 'La deteccion no genero informe.' }
+          Get-Content discover.json
+
       - name: Capturar la interfaz
         shell: pwsh
         run: pwsh -NoProfile -File desktop/ci/capture.ps1 -Exe desktop/app/src-tauri/target/release/ltc-desktop.exe -Out ltc-desktop-screenshot.png
@@ -69,4 +76,5 @@ jobs:
             desktop/app/src-tauri/target/release/ltc-desktop.exe
             ltc-desktop-screenshot.png
             ltc-desktop.log
+            discover.json
           if-no-files-found: warn

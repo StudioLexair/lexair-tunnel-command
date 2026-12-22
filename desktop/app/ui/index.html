@@ -54,6 +54,11 @@
     </p>
   </section>
   <section class="wide">
+    <h2>Detección (Psiphon y red)</h2>
+    <div style="margin-bottom:10px"><button id="discover" class="primary">Buscar Psiphon y redes</button></div>
+    <div id="disc" class="note">Pulsa el botón para leer procesos, puertos y adaptadores. Solo lectura.</div>
+  </section>
+  <section class="wide">
     <h2>Registro reciente</h2>
     <pre id="log">—</pre>
     <p class="note" id="logpath"></p>
@@ -80,12 +85,31 @@
     $('on').disabled = (k === 'Active');
   }
 
+  function renderDiscovery(r) {
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const best = r.candidates.find((c) => c.socks === 'SOCKS5 correcto');
+    const rows = (items, f) => items.length ? items.map(f).join('') : '<div class="muted">(ninguno)</div>';
+    let h = '<div class="row"><span>Proxy SOCKS5 útil</span><strong>' + (best ? esc(best.addr) + ' (' + esc(best.source) + ')' : 'ninguno') + '</strong></div>';
+    h += '<h2 style="margin-top:12px">Procesos Psiphon</h2>' + rows(r.processes, (p) => '<div class="row"><span>' + esc(p.name) + '</span><span class="muted">PID ' + p.pid + '</span></div>');
+    h += '<h2 style="margin-top:12px">Puertos respondiendo</h2>' + rows(r.candidates, (c) => '<div class="row"><span>' + esc(c.addr) + '</span><span class="muted">' + esc(c.socks) + ' · ' + esc(c.source) + '</span></div>');
+    h += '<h2 style="margin-top:12px">Adaptadores de red</h2>' + rows(r.adapters, (a) => '<div class="row"><span>' + esc(a.name) + '</span><span class="muted">' + esc(a.status) + '</span></div>');
+    if (r.default_route) h += '<div class="row"><span>Ruta por defecto</span><span class="muted">salida ' + esc(r.default_route.next_hop) + ' (interfaz ' + r.default_route.if_index + ')</span></div>';
+    h += r.notes.map((n) => '<div class="msg">• ' + esc(n) + '</div>').join('');
+    return h;
+  }
+
   async function run(cmd, args) {
     try { render(await invoke(cmd, args)); }
     catch (e) { $('msg').textContent = 'Error interno: ' + e; }
   }
 
   $('probe').onclick = () => run('probe_psiphon');
+  $('discover').onclick = async () => {
+    try {
+      const r = await invoke('discover_network');
+      $('disc').innerHTML = renderDiscovery(r);
+    } catch (e) { $('disc').textContent = 'Error interno: ' + e; }
+  };
   $('on').onclick = () => run('set_tunnel', { enabled: true });
   $('off').onclick = () => run('set_tunnel', { enabled: false });
   // 'UI lista' se registra solo cuando el estado ya se ha pintado (la captura de CI depende de ello).
