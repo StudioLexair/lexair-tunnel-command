@@ -1,0 +1,27 @@
+{
+  "_nota": "Solo URLs base conocidas. No se inventan endpoints de modelos. Las claves se guardan con 'ltc secret set <secretName>'.",
+  "providers": [
+    {
+      "id": "arena",
+      "name": "Arena API",
+      "baseUrl": "https://api.arena.ai",
+      "apiType": "custom",
+      "authScheme": "bearer",
+      "secretName": "arena-token",
+      "route": "psiphon",
+      "defaultModel": null,
+      "enabled": true
+    },
+    {
+      "id": "freellmapi",
+      "name": "FreeLLMAPI (local)",
+      "baseUrl": "http://127.0.0.1:31415",
+      "apiType": "openai-compatible",
+      "authScheme": "none",
+      "secretName": null,
+      "route": "direct",
+      "defaultModel": null,
+      "enabled": true
+    }
+  ]
+}

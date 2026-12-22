@@ -1,0 +1,128 @@
+{
+  "_nota": "mechanismVerified=false en todas las entradas: el mecanismo es una hipotesis hasta probarlo. Ajuste rutas en config/applications.local.json.",
+  "apps": [
+    {
+      "id": "claude-desktop",
+      "name": "Claude Desktop",
+      "category": "ia-escritorio",
+      "processNames": ["Claude"],
+      "pathPatterns": ["*\\AnthropicClaude\\*", "*\\Claude\\Claude.exe"],
+      "commands": [],
+      "paths": ["%LOCALAPPDATA%\\AnthropicClaude\\claude.exe"],
+      "mechanism": "NATIVE_PROXY",
+      "mechanismVerified": false,
+      "proxyArgs": ["--proxy-server={HTTP_PROXY}"],
+      "extraEnv": {},
+      "notes": "Aplicacion Electron. El paso de --proxy-server no esta verificado; LTC no garantiza que Claude use el proxy."
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code (CLI)",
+      "category": "ia-cli",
+      "processNames": ["claude"],
+      "pathPatterns": [],
+      "commands": ["claude"],
+      "paths": [],
+      "mechanism": "ENV_PROXY",
+      "mechanismVerified": false,
+      "extraEnv": { "NODE_USE_ENV_PROXY": "1" },
+      "notes": "Node.js: las variables HTTP(S)_PROXY solo se respetan segun la version de Node. Verificar antes de confiar."
+    },
+    {
+      "id": "vscode",
+      "name": "Visual Studio Code",
+      "category": "editor",
+      "processNames": ["Code"],
+      "pathPatterns": ["*\\Microsoft VS Code\\*"],
+      "commands": ["code"],
+      "paths": ["%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe"],
+      "mechanism": "NATIVE_PROXY",
+      "mechanismVerified": false,
+      "notes": "Usa su propio ajuste http.proxy. Sin verificar desde LTC."
+    },
+    {
+      "id": "codex",
+      "name": "Codex CLI",
+      "category": "ia-cli",
+      "processNames": ["codex"],
+      "pathPatterns": [],
+      "commands": ["codex"],
+      "paths": [],
+      "mechanism": "ENV_PROXY",
+      "mechanismVerified": false,
+      "notes": "Pendiente de verificar que respete HTTP(S)_PROXY y ALL_PROXY."
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "category": "ia-cli",
+      "processNames": ["opencode"],
+      "pathPatterns": [],
+      "commands": ["opencode"],
+      "paths": [],
+      "mechanism": "UNKNOWN",
+      "mechanismVerified": false,
+      "notes": "Mecanismo de proxy no documentado en esta version."
+    },
+    {
+      "id": "node",
+      "name": "Node.js",
+      "category": "runtime",
+      "processNames": ["node"],
+      "pathPatterns": [],
+      "commands": ["node"],
+      "paths": [],
+      "mechanism": "ENV_PROXY",
+      "mechanismVerified": false,
+      "notes": "Ver NODE_USE_ENV_PROXY segun la version instalada."
+    },
+    {
+      "id": "npm",
+      "name": "npm",
+      "category": "runtime",
+      "processNames": ["npm"],
+      "pathPatterns": [],
+      "commands": ["npm"],
+      "paths": [],
+      "mechanism": "ENV_PROXY",
+      "mechanismVerified": false,
+      "notes": "npm lee HTTP(S)_PROXY del entorno o de su configuracion propia."
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "category": "herramienta",
+      "processNames": ["git", "git-remote-https"],
+      "pathPatterns": [],
+      "commands": ["git"],
+      "paths": ["%ProgramFiles%\\Git\\cmd\\git.exe"],
+      "mechanism": "ENV_PROXY",
+      "mechanismVerified": false,
+      "notes": "Git usa libcurl: admite HTTP(S)_PROXY y ALL_PROXY (socks5h con --socks)."
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "category": "runtime",
+      "processNames": ["python", "python3", "py"],
+      "pathPatterns": [],
+      "commands": ["python"],
+      "paths": [],
+      "mechanism": "ENV_PROXY",
+      "mechanismVerified": false,
+      "notes": "urllib y requests leen HTTP(S)_PROXY; otros paquetes pueden no hacerlo."
+    },
+    {
+      "id": "powershell",
+      "name": "Windows PowerShell",
+      "category": "shell",
+      "processNames": ["powershell", "pwsh"],
+      "pathPatterns": [],
+      "commands": ["powershell"],
+      "paths": [],
+      "mechanism": "SYSTEM_PROXY",
+      "mechanismVerified": false,
+      "notes": "Invoke-WebRequest usa el proxy del sistema; no depende de variables de entorno."
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+# Datos locales de LTC: nunca se versionan (pueden contener secretos o rutas del usuario)
+data/
+logs/
+backups/
+config/applications.local.json
+config/*.local.json
+
+# Artefactos de build y pruebas
+dist/*.zip
+tests/tmp/
+*.log
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,18 @@
+# Pruebas en Windows. Pendiente de primera ejecucion: no verificado todavia en un runner real.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Suite de pruebas (Windows PowerShell 5.1)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1
+      - name: Build de dist
+        shell: pwsh
+        run: pwsh -NoProfile -File build\build.ps1

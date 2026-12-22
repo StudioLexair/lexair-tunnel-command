@@ -1,0 +1,32 @@
+@{
+    # Orden de carga de los modulos. Tambien usado por build/build.ps1 para generar dist/ltc.ps1.
+    Load = @(
+        'Core/Configuration.psm1'
+        'Core/Logger.psm1'
+        'Core/Output.psm1'
+        'Core/Bootstrap.psm1'
+        'Core/CommandRouter.psm1'
+        'Network/NetworkDetector.psm1'
+        'Network/ProxyTester.psm1'
+        'Network/ProxyDetector.psm1'
+        'Network/ProxyManager.psm1'
+        'Applications/ProcessScanner.psm1'
+        'Applications/ApplicationDetector.psm1'
+        'Applications/ApplicationLauncher.psm1'
+        'WSL/WslDetector.psm1'
+        'AI/ProviderManager.psm1'
+        'Security/SecretManager.psm1'
+        'Security/BackupManager.psm1'
+        'Security/SecurityAudit.psm1'
+        'Extensions/ExtensionLoader.psm1'
+        'MCP/McpManager.psm1'
+        'Servers/LocalServers.psm1'
+        'Commands/Install.psm1'
+        'Status/StatusEngine.psm1'
+        'Commands/Status.psm1'
+        'Commands/Proxy.psm1'
+        'Commands/Apps.psm1'
+        'Commands/Services.psm1'
+        'Commands/Menu.psm1'
+    )
+}

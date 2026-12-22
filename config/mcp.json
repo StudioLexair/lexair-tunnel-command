@@ -1,0 +1,4 @@
+{
+  "_nota": "Solo transportes stdio y streamable-http. Ningun servidor se ejecuta automaticamente.",
+  "servers": []
+}

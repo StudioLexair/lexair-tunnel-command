@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEXAIR TUNNEL COMMAND (LTC) - Descarga</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: #0f1419; color: #e6edf3; line-height: 1.55; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 20px 60px; }
+  h1 { font-size: 2rem; margin: 0 0 8px; letter-spacing: .5px; }
+  h2 { font-size: 1.25rem; margin-top: 36px; border-bottom: 1px solid #30363d; padding-bottom: 6px; }
+  .lead { color: #9da7b1; margin-top: 0; }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 20px; margin: 20px 0; }
+  .btn { display: inline-block; background: #2f81f7; color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 8px; font-weight: 600; }
+  .btn.secondary { background: #21262d; border: 1px solid #30363d; }
+  code, pre { font-family: ui-monospace, Consolas, monospace; }
+  pre { background: #0d1117; border: 1px solid #30363d; border-radius: 8px; padding: 12px; overflow-x: auto; font-size: .9rem; }
+  .warn { border-left: 4px solid #d29922; padding: 8px 14px; background: #1c1708; border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  td, th { border-bottom: 1px solid #30363d; text-align: left; padding: 8px 6px; vertical-align: top; }
+  a { color: #58a6ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>LEXAIR TUNNEL COMMAND (LTC)</h1>
+  <p class="lead">Diagnóstico de red, detección de Psiphon y lanzamiento de aplicaciones con proxy <em>verificado</em> para Windows. Código abierto, licencia MIT.</p>
+
+  <div class="card">
+    <a class="btn" href="ltc.ps1" download>Descargar ltc.ps1 (versión 0.1.0)</a>
+    <a class="btn secondary" href="ltc.ps1.sha256" style="margin-left:8px">SHA256</a>
+    <p style="margin:14px 0 0;color:#9da7b1">Un solo archivo. Sin dependencias ni instalación obligatoria. No requiere administrador. Funciona con Windows PowerShell 5.1 o PowerShell 7+.</p>
+  </div>
+
+  <h2>Uso rápido</h2>
+  <pre>powershell -NoProfile -ExecutionPolicy Bypass -File .\ltc.ps1 status
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ltc.ps1 doctor
+powershell -NoProfile -ExecutionPolicy Bypass -File .\ltc.ps1 install --yes   # opcional: añade ltc al PATH del usuario</pre>
+
+  <h2>Qué hace</h2>
+  <table>
+    <tr><th>Área</th><th>Descripción</th></tr>
+    <tr><td>Diagnóstico</td><td><code>status</code>, <code>doctor</code>, <code>network</code>, salida <code>--json</code>.</td></tr>
+    <tr><td>Proxy</td><td>Detecta Psiphon y prueba cada candidato HTTP y SOCKS5 de forma real.</td></tr>
+    <tr><td>Aplicaciones</td><td><code>launch</code> solo con proxy validado; <code>--dry-run</code> para simular.</td></tr>
+    <tr><td>IA y MCP</td><td>Perfiles de proveedores, registro de servidores MCP con activación confirmada.</td></tr>
+    <tr><td>Seguridad</td><td>Secretos con DPAPI, auditoría, copias y restauración con copia previa.</td></tr>
+  </table>
+
+  <h2>Antes de confiar en un resultado</h2>
+  <p class="warn">LTC separa la <strong>configuración aplicada</strong>, el <strong>proxy validado</strong> y el <strong>tráfico verificado</strong>. Ninguna aplicación queda marcada como tunelizada por LTC en la versión 0.1.0: compruebe la salida desde la propia aplicación.</p>
+
+  <h2>Verificar la descarga</h2>
+  <pre>Get-FileHash .\ltc.ps1 -Algorithm SHA256</pre>
+  <p>Compare el resultado con el contenido de <a href="ltc.ps1.sha256">ltc.ps1.sha256</a>.</p>
+
+  <h2>Código y documentación</h2>
+  <p>Repositorio: <a href="https://github.com/StudioLexair/lexair-tunnel-command">github.com/StudioLexair/lexair-tunnel-command</a>. Documentación completa en la carpeta <code>docs/</code> del repositorio: instalación, guía de uso, referencia de comandos, enrutamiento de proxy, seguridad y pruebas.</p>
+</main>
+</body>
+</html>

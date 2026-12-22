@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "psiphon": {
+    "processNames": ["psiphon3", "psiphon-tunnel-core", "Psiphon3", "psiphon"],
+    "installCandidates": [
+      "%LOCALAPPDATA%\\Psiphon3\\psiphon3.exe",
+      "%ProgramFiles%\\Psiphon3\\psiphon3.exe"
+    ],
+    "hintPorts": { "http": 1087, "socks": 1086 },
+    "manualProxy": { "http": null, "socks": null }
+  },
+  "network": {
+    "internetProbeHost": "1.1.1.1",
+    "internetProbePort": 443,
+    "timeoutMs": 3000,
+    "monitorIntervalSec": 30
+  },
+  "proxyTest": {
+    "targetHost": "connectivitycheck.gstatic.com",
+    "targetPort": 80,
+    "targetPath": "/generate_204",
+    "timeoutMs": 8000
+  },
+  "localBypass": ["localhost", "127.0.0.1", "::1", "172.23.240.1"],
+  "wsl": { "bridgePort": 1088 }
+}
