@@ -112,6 +112,7 @@ jobs:
           name: ltc-desktop-windows
           path: |
             desktop/app/src-tauri/target/release/ltc-desktop.exe
+            desktop/app/src-tauri/target/release/ltc-mcp.exe
             ltc-desktop-screenshot.png
             ltc-desktop.log
             discover.json
