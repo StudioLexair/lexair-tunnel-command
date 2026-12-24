@@ -109,7 +109,7 @@ impl App {
             ui.vertical_centered(|ui| {
                 ui.add_space(ui.available_height() * 0.22);
                 ui.label(RichText::new("GM Kalius").size(34.0).strong().color(Color32::WHITE));
-                ui.label(RichText::new("consola nativa · v0.4.0").color(TEXT_MUTED));
+                ui.label(RichText::new("consola nativa · v0.5.0").color(TEXT_MUTED));
                 ui.add_space(24.0);
                 let bar = egui::ProgressBar::new(self.boot.progress()).desired_width(420.0).animate(true);
                 ui.add(bar);
