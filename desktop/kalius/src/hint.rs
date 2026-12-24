@@ -3,10 +3,8 @@
 use crate::catalog;
 use crate::paths;
 use crate::suggest;
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 
-const MUTED: Color32 = Color32::from_rgb(139, 148, 158);
-const ACCENT: Color32 = Color32::from_rgb(88, 166, 255);
 
 /// La linea actual, si es una sola palabra (sin espacios) y no esta vacia.
 pub fn command_word(line: &str) -> Option<&str> {
@@ -29,7 +27,7 @@ pub fn show(ui: &mut egui::Ui, input: &mut String, predicted: Option<&str>) {
     let text = input.trim().to_string();
     if text.is_empty() {
         if let Some(p) = predicted {
-            ui.label(RichText::new(format!("Tab: usar «{p}» (lo que más usas en esta carpeta)")).small().color(MUTED));
+            ui.label(RichText::new(format!("Tab: usar «{p}» (lo que más usas en esta carpeta)")).small().color(crate::theme::muted()));
         }
         return;
     }
@@ -39,20 +37,20 @@ pub fn show(ui: &mut egui::Ui, input: &mut String, predicted: Option<&str>) {
         // Opciones de un comando conocido (-m, /all...). Las rutas las completa Tab.
         if let Some(last) = words.last().filter(|w| (w.starts_with('-') || w.starts_with('/')) && words.len() >= 2) {
             if let Some(h) = catalog::flag_help(words[0], last) {
-                ui.label(RichText::new(format!("{last}: {h}")).small().color(MUTED));
+                ui.label(RichText::new(format!("{last}: {h}")).small().color(crate::theme::muted()));
             }
         }
         return;
     }
     let word = words[0];
     if let Some(cand) = suggest::suggestions(word, 1).into_iter().next() {
-        ui.label(RichText::new(format!("Tab para completar: {cand}")).small().color(MUTED));
+        ui.label(RichText::new(format!("Tab para completar: {cand}")).small().color(crate::theme::muted()));
         return;
     }
     if let Some(fix) = suggest::correction_in(word, paths::path_programs()) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("¿Quisiste decir «{fix}»?")).small().color(MUTED));
-            if ui.small_button(RichText::new(format!("Corregir a {fix}")).color(ACCENT)).clicked() {
+            ui.label(RichText::new(format!("¿Quisiste decir «{fix}»?")).small().color(crate::theme::muted()));
+            if ui.small_button(RichText::new(format!("Corregir a {fix}")).color(crate::theme::accent())).clicked() {
                 *input = fix;
             }
         });
@@ -60,7 +58,7 @@ pub fn show(ui: &mut egui::Ui, input: &mut String, predicted: Option<&str>) {
     }
     let similar = suggest::fuzzy(word, 4);
     if !similar.is_empty() {
-        ui.label(RichText::new(format!("Parecidos: {}", similar.join(", "))).small().color(MUTED));
+        ui.label(RichText::new(format!("Parecidos: {}", similar.join(", "))).small().color(crate::theme::muted()));
     }
 }
 

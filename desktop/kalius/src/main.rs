@@ -7,6 +7,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod boot;
+mod status;
+mod theme;
 mod code;
 mod dialogs;
 mod files;
@@ -41,10 +43,6 @@ use eframe::egui::{self, Color32, Pos2, RichText, Sense, Stroke, Vec2};
 use panels::Section;
 use std::time::{Duration, Instant};
 
-const ACCENT: Color32 = Color32::from_rgb(88, 166, 255);
-const PANEL: Color32 = Color32::from_rgb(13, 17, 23);
-const SURFACE: Color32 = Color32::from_rgb(22, 27, 34);
-const TEXT_MUTED: Color32 = Color32::from_rgb(139, 148, 158);
 const DRAWER_WIDTH: f32 = 230.0;
 
 /// Como se abrio la app: desde una carpeta (menu del Explorador) o con un archivo.
@@ -61,17 +59,22 @@ struct App {
     tabs: Vec<terminal::TerminalState>,
     active: usize,
     settings: settings::SettingsState,
+    /// Modo presentacion (6.9): sin barras y con letra mas grande. Se sale con Esc.
+    presentation: bool,
+    /// Tema con el que se aplicaron los visuales (para aplicar cambios desde Ajustes).
+    theme_applied: theme::Theme,
+    /// Rama de git memorizada para la carpeta actual (evita leer archivos en cada cuadro).
+    branch: (std::path::PathBuf, Option<String>),
+    user: String,
+    elevated: Option<bool>,
 }
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>, launch: Option<Launch>) -> Self {
-        // Siempre tema oscuro: ignora el tema claro del sistema.
+        // Tema propio (6.2): ignora el tema claro u oscuro del sistema.
         cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = PANEL;
-        visuals.window_fill = SURFACE;
-        visuals.selection.bg_fill = ACCENT;
-        cc.egui_ctx.set_visuals(visuals);
+        theme::set_current(theme::saved());
+        cc.egui_ctx.set_visuals(theme::visuals(theme::current()));
         let mut first = terminal::TerminalState::default();
         let mut section = Section::Inicio;
         // Abierta desde el menu del Explorador con una carpeta: empieza ahi, en la terminal.
@@ -99,6 +102,11 @@ impl App {
             tabs: vec![first],
             active: 0,
             settings: settings::SettingsState::default(),
+            presentation: false,
+            theme_applied: theme::current(),
+            branch: (std::path::PathBuf::new(), None),
+            user: status::user(),
+            elevated: status::elevated(),
         }
     }
 
@@ -109,7 +117,7 @@ impl App {
             ui.vertical_centered(|ui| {
                 ui.add_space(ui.available_height() * 0.22);
                 ui.label(RichText::new("GM Kalius").size(34.0).strong().color(Color32::WHITE));
-                ui.label(RichText::new("consola nativa · v0.5.0").color(TEXT_MUTED));
+                ui.label(RichText::new("consola nativa · v0.5.0").color(crate::theme::muted()));
                 ui.add_space(24.0);
                 let bar = egui::ProgressBar::new(self.boot.progress()).desired_width(420.0).animate(true);
                 ui.add(bar);
@@ -124,7 +132,7 @@ impl App {
                     ui.label(RichText::new(format!("{mark} {line}")).monospace().color(color));
                 }
                 if !self.boot.done {
-                    ui.label(RichText::new(format!("> {blink}")).monospace().color(ACCENT));
+                    ui.label(RichText::new(format!("> {blink}")).monospace().color(crate::theme::accent()));
                 }
                 let _ = TOTAL_STEPS;
             });
@@ -137,7 +145,7 @@ impl App {
             ui.horizontal_centered(|ui| {
                 ui.add_space(8.0);
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(32.0, 28.0), Sense::click());
-                let color = if resp.hovered() { ACCENT } else { TEXT_MUTED };
+                let color = if resp.hovered() { crate::theme::accent() } else { crate::theme::muted() };
                 let stroke = Stroke::new(2.0_f32, color);
                 for dy in [-6.0, 0.0, 6.0] {
                     let y = rect.center().y + dy;
@@ -148,7 +156,7 @@ impl App {
                 }
                 ui.add_space(10.0);
                 ui.label(RichText::new(self.section.title()).strong());
-                ui.label(RichText::new("· GM Kalius").color(TEXT_MUTED));
+                ui.label(RichText::new("· GM Kalius").color(crate::theme::muted()));
             });
         });
     }
@@ -164,7 +172,7 @@ impl App {
             .resizable(false)
             .show(ctx, |ui| {
                 ui.add_space(12.0);
-                ui.label(RichText::new("Secciones").color(TEXT_MUTED));
+                ui.label(RichText::new("Secciones").color(crate::theme::muted()));
                 ui.add_space(6.0);
                 for s in Section::ALL {
                     let label = match s.pending_phase() {
@@ -193,12 +201,57 @@ impl App {
             }
         }
         ui.separator();
+        let label = if self.presentation { "Salir del modo presentación (Esc)" } else { "Modo presentación" };
+        if ui.button(label).clicked() {
+            self.presentation = !self.presentation;
+            ui.close_menu();
+        }
         if ui.button("Mostrar u ocultar el panel lateral").clicked() {
             self.drawer_open = !self.drawer_open;
             ui.close_menu();
         }
         ui.separator();
-        ui.label(RichText::new("Las acciones pendientes aparecerán aquí al integrarse.").color(TEXT_MUTED).small());
+        ui.label(RichText::new("Las acciones pendientes aparecerán aquí al integrarse.").color(crate::theme::muted()).small());
+    }
+
+    /// Barra de estado (6.5): carpeta, rama, ultimo resultado, usuario y elevacion.
+    fn status_bar(&mut self, ctx: &egui::Context) {
+        let (cwd, last) = match self.tabs.get(self.active) {
+            Some(t) => (t.cwd.clone(), t.last),
+            None => return,
+        };
+        if self.branch.0 != cwd {
+            self.branch = (cwd.clone(), status::git_branch(&cwd));
+        }
+        egui::TopBottomPanel::bottom("status").exact_height(24.0).show(ctx, |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.label(RichText::new(cwd.display().to_string()).monospace());
+                if let Some(b) = &self.branch.1 {
+                    ui.label(RichText::new(format!("⎇ {b}")).color(crate::theme::accent()));
+                }
+                ui.separator();
+                match last {
+                    Some((Some(0), ms)) => {
+                        ui.colored_label(crate::theme::ok(), format!("ok · {}", status::duration_text(ms)));
+                    }
+                    Some((code, ms)) => {
+                        let c = code.map(|c| c.to_string()).unwrap_or_else(|| "sin código".into());
+                        ui.colored_label(crate::theme::error(), format!("salida {c} · {}", status::duration_text(ms)));
+                    }
+                    None => {
+                        ui.label(RichText::new("sin comandos").color(crate::theme::muted()));
+                    }
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let who = match self.elevated {
+                        Some(true) => "administrador",
+                        Some(false) => "usuario estándar",
+                        None => "",
+                    };
+                    ui.label(RichText::new(format!("{}  {}", self.user, who)).color(crate::theme::muted()));
+                });
+            });
+        });
     }
 
     /// Area principal: el clic derecho en cualquier zona abre el menu contextual.
@@ -229,14 +282,28 @@ impl eframe::App for App {
         for t in self.tabs.iter_mut() {
             t.pump();
         }
+        if theme::current() != self.theme_applied {
+            self.theme_applied = theme::current();
+            ctx.set_visuals(theme::visuals(self.theme_applied));
+        }
+        if self.presentation && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.presentation = false;
+        }
+        let zoom = if self.presentation { 1.5 } else { 1.0 };
+        if (ctx.zoom_factor() - zoom).abs() > f32::EPSILON {
+            ctx.set_zoom_factor(zoom);
+        }
         // Animacion suave mientras carga o mientras el panel se mueve.
         ctx.request_repaint_after(Duration::from_millis(33));
         if !self.boot.done {
             self.splash(ctx);
             return;
         }
-        self.top_bar(ctx);
-        self.drawer(ctx);
+        if !self.presentation {
+            self.top_bar(ctx);
+            self.status_bar(ctx);
+            self.drawer(ctx);
+        }
         self.main_area(ctx);
     }
 }
@@ -261,6 +328,8 @@ fn main() -> eframe::Result<()> {
             None
         }
     });
+    // El registro de la app crece poco, pero se rota para no llenar el disco (7.6).
+    boot::rotate_if_big(&boot::log_path(), 1024 * 1024);
     let result = eframe::run_native("GM Kalius", options, Box::new(move |cc| Ok(Box::new(App::new(cc, launch)))));
     // La app de Windows no tiene consola: el error de arranque se guarda en el registro.
     if let Err(e) = &result {

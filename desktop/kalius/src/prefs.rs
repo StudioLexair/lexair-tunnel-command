@@ -32,6 +32,16 @@ pub fn flag(key: &str) -> bool {
     load().get(key).is_some_and(|v| v == "si")
 }
 
+/// Guarda un valor de texto (una sola linea, sin saltos).
+pub fn set_value(key: &str, value: &str) -> io::Result<()> {
+    let mut map = load();
+    map.insert(key.to_string(), value.replace(['\n', '\r'], " "));
+    if let Some(parent) = path().parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(path(), render(&map))
+}
+
 /// Guarda una preferencia booleana (si/no).
 pub fn set_flag(key: &str, on: bool) -> io::Result<()> {
     let mut map = load();

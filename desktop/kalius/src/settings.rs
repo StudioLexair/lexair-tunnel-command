@@ -6,13 +6,10 @@ use crate::prefs;
 use crate::winext;
 use crate::winint;
 use std::path::Path;
-use eframe::egui::{self, Align2, Color32, RichText};
+use eframe::egui::{self, Align2, RichText};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::thread;
 
-const MUTED: Color32 = Color32::from_rgb(139, 148, 158);
-const OK: Color32 = Color32::from_rgb(63, 185, 80);
-const WARN: Color32 = Color32::from_rgb(210, 153, 34);
 
 /// Cambio que el usuario tiene que confirmar antes de hacerse.
 #[derive(Clone, Copy)]
@@ -123,22 +120,37 @@ pub fn show(ui: &mut egui::Ui, st: &mut SettingsState, cwd: &std::path::Path) ->
     ui.add_space(8.0);
     ui.heading("Ajustes");
     ui.add_space(4.0);
-    ui.label(RichText::new("Cada cambio se muestra antes de hacerse. Nada se instala ni se modifica sin tu permiso.").color(MUTED));
+    ui.label(RichText::new("Cada cambio se muestra antes de hacerse. Nada se instala ni se modifica sin tu permiso.").color(crate::theme::muted()));
+    ui.add_space(10.0);
+
+    ui.label(RichText::new("Apariencia").strong());
+    ui.horizontal(|ui| {
+        let current = crate::theme::current();
+        for t in crate::theme::Theme::ALL {
+            if ui.selectable_label(current == t, t.label()).clicked() && current != t {
+                crate::theme::set_current(t);
+                st.msg = Some(match crate::theme::save(t) {
+                    Ok(()) => format!("Tema: {}", t.label()),
+                    Err(e) => format!("Tema aplicado, pero no se pudo guardar: {e}"),
+                });
+            }
+        }
+    });
     ui.add_space(10.0);
 
     ui.label(RichText::new("Herramientas").strong());
     match &st.found {
         None => {
-            ui.label(RichText::new("Buscando herramientas…").color(MUTED));
+            ui.label(RichText::new("Buscando herramientas…").color(crate::theme::muted()));
         }
         Some(found) => {
             for (i, dep) in DEPS.iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(format!("{}", dep.name));
                     if found[i] {
-                        ui.colored_label(OK, "instalado");
+                        ui.colored_label(crate::theme::ok(), "instalado");
                     } else {
-                        ui.colored_label(WARN, "no encontrado");
+                        ui.colored_label(crate::theme::warn(), "no encontrado");
                         if ui.small_button("Instalar con winget…").clicked() {
                             st.confirm = Some(Confirm::Dep(i));
                         }
@@ -161,7 +173,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut SettingsState, cwd: &std::path::Path) ->
     ui.horizontal(|ui| {
         ui.label("Menú «Abrir en GM Kalius» del Explorador");
         if st.explorer {
-            ui.colored_label(OK, "activo");
+            ui.colored_label(crate::theme::ok(), "activo");
             if ui.small_button("Quitar").clicked() {
                 st.msg = Some(result(winint::explorer_remove()));
                 st.refresh_windows();
@@ -173,7 +185,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut SettingsState, cwd: &std::path::Path) ->
     ui.horizontal(|ui| {
         ui.label("Perfil «GM Kalius» en Windows Terminal");
         if st.wt {
-            ui.colored_label(OK, "activo");
+            ui.colored_label(crate::theme::ok(), "activo");
             if ui.small_button("Quitar").clicked() {
                 st.msg = Some(result(winint::wt_remove()));
                 st.refresh_windows();
@@ -199,7 +211,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut SettingsState, cwd: &std::path::Path) ->
         Some(r) => {
             ui.label(format!("PATH del usuario: {} entradas · {} repetidas · {} no existen", r.entries, r.duplicates.len(), r.missing.len()));
             for m in r.missing.iter().take(5) {
-                ui.label(RichText::new(format!("no existe: {m}")).small().color(WARN));
+                ui.label(RichText::new(format!("no existe: {m}")).small().color(crate::theme::warn()));
             }
             ui.horizontal(|ui| {
                 if !r.duplicates.is_empty() && ui.small_button("Quitar repetidas…").clicked() {
@@ -211,13 +223,13 @@ pub fn show(ui: &mut egui::Ui, st: &mut SettingsState, cwd: &std::path::Path) ->
             });
         }
         None => {
-            ui.label(RichText::new("No se pudo leer el PATH del usuario.").color(MUTED));
+            ui.label(RichText::new("No se pudo leer el PATH del usuario.").color(crate::theme::muted()));
         }
     }
 
     if let Some(msg) = &st.msg {
         ui.add_space(10.0);
-        ui.label(RichText::new(msg).color(MUTED));
+        ui.label(RichText::new(msg).color(crate::theme::muted()));
     }
     if let Some(c) = st.confirm {
         if let Some(cmd) = confirm_dialog(ui.ctx(), st, c) {
@@ -246,7 +258,7 @@ fn confirm_dialog(ctx: &egui::Context, st: &mut SettingsState, c: Confirm) -> Op
             Confirm::Dep(i) => {
                 let cmd = deps::install_command(&DEPS[i]);
                 ui.label(format!("Se ejecutará en la terminal de GM Kalius:\n{cmd}"));
-                ui.label(RichText::new("winget pedirá su propia confirmación si el paquete la necesita.").small().color(MUTED));
+                ui.label(RichText::new("winget pedirá su propia confirmación si el paquete la necesita.").small().color(crate::theme::muted()));
                 ui.horizontal(|ui| {
                     if ui.button("Permitir y ejecutar").clicked() {
                         command = Some(cmd.clone());
@@ -259,7 +271,7 @@ fn confirm_dialog(ctx: &egui::Context, st: &mut SettingsState, c: Confirm) -> Op
             }
             Confirm::Explorer => {
                 ui.label("Se añadirá una entrada en el clic derecho de carpetas.\nClave: HKCU\\Software\\Classes\\Directory\\shell\\GMKalius");
-                ui.label(RichText::new("Solo afecta a tu usuario. Se quita con el botón «Quitar».").small().color(MUTED));
+                ui.label(RichText::new("Solo afecta a tu usuario. Se quita con el botón «Quitar».").small().color(crate::theme::muted()));
                 ui.horizontal(|ui| {
                     if ui.button("Permitir").clicked() {
                         let exe = std::env::current_exe().unwrap_or_default();
@@ -273,7 +285,7 @@ fn confirm_dialog(ctx: &egui::Context, st: &mut SettingsState, c: Confirm) -> Op
             }
             Confirm::Venv => {
                 ui.label("Se ejecutará en la carpeta actual:\npython -m venv .venv");
-                ui.label(RichText::new("No toca el Python global; crea una carpeta .venv en el proyecto.").small().color(MUTED));
+                ui.label(RichText::new("No toca el Python global; crea una carpeta .venv en el proyecto.").small().color(crate::theme::muted()));
                 ui.horizontal(|ui| {
                     if ui.button("Permitir y ejecutar").clicked() {
                         command = Some("python -m venv .venv".to_string());
@@ -300,7 +312,7 @@ fn confirm_dialog(ctx: &egui::Context, st: &mut SettingsState, c: Confirm) -> Op
             }
             Confirm::Wt => {
                 ui.label("Se añadirá un perfil «GM Kalius» al settings.json de Windows Terminal.\nAntes se guarda una copia del archivo original.");
-                ui.label(RichText::new("Si el archivo tiene comentarios no se modifica.").small().color(MUTED));
+                ui.label(RichText::new("Si el archivo tiene comentarios no se modifica.").small().color(crate::theme::muted()));
                 ui.horizontal(|ui| {
                     if ui.button("Permitir").clicked() {
                         let exe = std::env::current_exe().unwrap_or_default();
@@ -325,7 +337,7 @@ fn toggle_row(ui: &mut egui::Ui, label: &str, on: bool, make: fn(bool) -> Act, c
     ui.horizontal(|ui| {
         ui.label(label);
         if on {
-            ui.colored_label(OK, "activo");
+            ui.colored_label(crate::theme::ok(), "activo");
             if ui.small_button("Quitar…").clicked() {
                 *confirm = Some(Confirm::Act(make(false)));
             }

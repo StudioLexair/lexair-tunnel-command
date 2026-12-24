@@ -1,6 +1,6 @@
 //! Secciones de la consola. Cada seccion dice si ya esta disponible o si llega en una fase futura.
 use crate::boot::{adapter_line, route_line, Boot};
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 
 /// Secciones del panel lateral.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,9 +34,6 @@ impl Section {
     }
 }
 
-const MUTED: Color32 = Color32::from_rgb(139, 148, 158);
-const OK: Color32 = Color32::from_rgb(63, 185, 80);
-const WARN: Color32 = Color32::from_rgb(210, 153, 34);
 
 /// Contenido de la seccion activa.
 pub fn show(ui: &mut egui::Ui, section: Section, boot: &Boot) {
@@ -44,8 +41,8 @@ pub fn show(ui: &mut egui::Ui, section: Section, boot: &Boot) {
     ui.heading(section.title());
     ui.add_space(4.0);
     if let Some(phase) = section.pending_phase() {
-        ui.colored_label(WARN, format!("Pendiente · {phase}"));
-        ui.label(RichText::new("Esta sección aún no está construida. Ya está planificada en docs/CATALOGO_MEJORAS.md.").color(MUTED));
+        ui.colored_label(crate::theme::warn(), format!("Pendiente · {phase}"));
+        ui.label(RichText::new("Esta sección aún no está construida. Ya está planificada en docs/CATALOGO_MEJORAS.md.").color(crate::theme::muted()));
         return;
     }
     match section {
@@ -62,23 +59,23 @@ fn inicio(ui: &mut egui::Ui, boot: &Boot) {
     match &boot.report {
         Some(r) => {
             let psi = if r.processes.is_empty() { "no detectado" } else { "detectado" };
-            ui.colored_label(if r.processes.is_empty() { WARN } else { OK }, format!("Psiphon: {psi}"));
-            ui.label(RichText::new("Detectar no es lo mismo que tunelizar: el túnel aún no está implementado.").color(MUTED));
+            ui.colored_label(if r.processes.is_empty() { crate::theme::warn() } else { crate::theme::ok() }, format!("Psiphon: {psi}"));
+            ui.label(RichText::new("Detectar no es lo mismo que tunelizar: el túnel aún no está implementado.").color(crate::theme::muted()));
         }
         None => {
-            ui.label(RichText::new("Buscando Psiphon y redes…").color(MUTED));
+            ui.label(RichText::new("Buscando Psiphon y redes…").color(crate::theme::muted()));
         }
     }
 }
 
 fn deteccion(ui: &mut egui::Ui, boot: &Boot) {
     let Some(r) = &boot.report else {
-        ui.label(RichText::new("Todavía no hay resultados.").color(MUTED));
+        ui.label(RichText::new("Todavía no hay resultados.").color(crate::theme::muted()));
         return;
     };
     ui.label(RichText::new("Procesos Psiphon").strong());
     if r.processes.is_empty() {
-        ui.label(RichText::new("(ninguno)").color(MUTED));
+        ui.label(RichText::new("(ninguno)").color(crate::theme::muted()));
     }
     for p in &r.processes {
         ui.label(format!("{}  ·  PID {}", p.name, p.pid));
@@ -86,7 +83,7 @@ fn deteccion(ui: &mut egui::Ui, boot: &Boot) {
     ui.add_space(8.0);
     ui.label(RichText::new("Puertos que responden").strong());
     if r.candidates.is_empty() {
-        ui.label(RichText::new("(ninguno)").color(MUTED));
+        ui.label(RichText::new("(ninguno)").color(crate::theme::muted()));
     }
     for c in &r.candidates {
         ui.label(format!("{}  ·  {}  ·  {}", c.addr, c.socks, c.source));
@@ -102,7 +99,7 @@ fn deteccion(ui: &mut egui::Ui, boot: &Boot) {
     if !r.notes.is_empty() {
         ui.add_space(8.0);
         for n in &r.notes {
-            ui.colored_label(WARN, n);
+            ui.colored_label(crate::theme::warn(), n);
         }
     }
 }
@@ -114,5 +111,5 @@ fn archivos(ui: &mut egui::Ui) {
     ui.label("• Arrastra un archivo a la ventana: si es ejecutable (.exe, .bat, .ps1, .py, .js) pide confirmación con su SHA-256.");
     ui.label("• Otros archivos se escriben como ruta entre comillas.");
     ui.add_space(8.0);
-    ui.label(RichText::new("Lenguajes reconocidos: Python, JavaScript, PowerShell, lote de Windows y Bash.").color(MUTED));
+    ui.label(RichText::new("Lenguajes reconocidos: Python, JavaScript, PowerShell, lote de Windows y Bash.").color(crate::theme::muted()));
 }

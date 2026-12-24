@@ -47,6 +47,18 @@ fn in_path(name: &str) -> bool {
     cmd.output().map(|o| o.status.success()).unwrap_or(false)
 }
 
+/// Rota el registro si pasa de `limit` bytes: el anterior queda como `kalius.1.log` (7.6).
+/// Devuelve true si rotó.
+pub fn rotate_if_big(path: &std::path::Path, limit: u64) -> bool {
+    let big = std::fs::metadata(path).map(|m| m.len() > limit).unwrap_or(false);
+    if !big {
+        return false;
+    }
+    let old = path.with_file_name("kalius.1.log");
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(path, &old).is_ok()
+}
+
 impl Boot {
     /// Lanza el arranque en segundo plano.
     pub fn start() -> Self {
@@ -109,4 +121,23 @@ pub fn adapter_line(a: &Adapter) -> String {
 
 pub fn route_line(r: &DefaultRoute) -> String {
     format!("salida {} (interfaz {})", r.next_hop, r.if_index)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotates_only_when_over_limit() {
+        let dir = std::env::temp_dir().join(format!("gmk-rot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("kalius.log");
+        std::fs::write(&log, "12345").unwrap();
+        assert!(!rotate_if_big(&log, 10));
+        assert!(log.exists());
+        assert!(rotate_if_big(&log, 3));
+        assert!(!log.exists());
+        assert!(dir.join("kalius.1.log").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

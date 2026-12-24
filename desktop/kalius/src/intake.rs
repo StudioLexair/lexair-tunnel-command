@@ -58,7 +58,7 @@ fn quoted(path: &Path) -> String {
 pub fn input_row(ui: &mut egui::Ui, st: &mut TerminalState, mono: &egui::FontId, busy: bool) {
     ui.horizontal(|ui| {
         let prompt = if busy { "…" } else { ">" };
-        ui.label(egui::RichText::new(format!("{} {prompt}", st.cwd.display())).font(mono.clone()).color(crate::terminal::OK));
+        ui.label(egui::RichText::new(format!("{} {prompt}", st.cwd.display())).font(mono.clone()).color(crate::theme::ok()));
         let edit = TextEdit::singleline(&mut st.input)
             .id(input_id())
             .font(mono.clone())

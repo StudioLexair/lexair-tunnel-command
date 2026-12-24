@@ -5,8 +5,6 @@ use crate::risk;
 use eframe::egui::{self, Align2, Color32, RichText};
 use std::path::PathBuf;
 
-const MUTED: Color32 = Color32::from_rgb(139, 148, 158);
-const WARN: Color32 = Color32::from_rgb(210, 153, 34);
 
 /// Lo que espera una decision del usuario.
 pub enum Pending {
@@ -65,7 +63,7 @@ pub fn show(ctx: &egui::Context, pending: &mut Option<Pending>) -> Option<Action
             Pending::Admin { line } => {
                 ui.label(RichText::new(line.as_str()).monospace());
                 ui.label("Windows pedirá permiso de administrador (UAC).");
-                ui.label(RichText::new("El comando se abre en una ventana elevada; su salida no aparece en esta consola.").small().color(MUTED));
+                ui.label(RichText::new("El comando se abre en una ventana elevada; su salida no aparece en esta consola.").small().color(crate::theme::muted()));
                 ui.horizontal(|ui| {
                     if ui.button("Pedir permiso y ejecutar").clicked() {
                         action = Some(Action::RunAdmin(line.clone()));
@@ -102,16 +100,16 @@ pub fn show(ctx: &egui::Context, pending: &mut Option<Pending>) -> Option<Action
                         keep = false;
                     }
                 });
-                ui.label(RichText::new("Revisa el código antes de ejecutarlo. Se ejecuta en la carpeta actual.").small().color(WARN));
+                ui.label(RichText::new("Revisa el código antes de ejecutarlo. Se ejecuta en la carpeta actual.").small().color(crate::theme::warn()));
             }
             Pending::Drop { path, hash, signature, risks } => {
                 ui.label(RichText::new(path.display().to_string()).monospace());
                 match hash {
-                    Some(h) => ui.label(RichText::new(format!("SHA-256: {h}")).small().monospace().color(MUTED)),
-                    None => ui.label(RichText::new("SHA-256: no calculado (archivo muy grande o ilegible)").small().color(MUTED)),
+                    Some(h) => ui.label(RichText::new(format!("SHA-256: {h}")).small().monospace().color(crate::theme::muted())),
+                    None => ui.label(RichText::new("SHA-256: no calculado (archivo muy grande o ilegible)").small().color(crate::theme::muted())),
                 };
                 if let Some(sig) = signature {
-                    ui.label(RichText::new(format!("Firma: {sig}")).small().color(MUTED));
+                    ui.label(RichText::new(format!("Firma: {sig}")).small().color(crate::theme::muted()));
                 }
                 risk_list(ui, risks);
                 ui.label("¿Ejecutar este archivo? Solo acepta si confías en su origen.");
@@ -159,8 +157,8 @@ fn risk_list(ui: &mut egui::Ui, risks: &[String]) {
     if risks.is_empty() {
         return;
     }
-    ui.label(RichText::new("Atención, revisa estas líneas:").color(WARN));
+    ui.label(RichText::new("Atención, revisa estas líneas:").color(crate::theme::warn()));
     for r in risks {
-        ui.label(RichText::new(format!("• {r}")).small().color(WARN));
+        ui.label(RichText::new(format!("• {r}")).small().color(crate::theme::warn()));
     }
 }

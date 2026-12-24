@@ -14,17 +14,12 @@ use crate::hint;
 use crate::intake;
 use crate::run::{Event, Job};
 use crate::shell::{self, Route};
-use eframe::egui::{self, Color32, FontId, RichText, ScrollArea};
+use eframe::egui::{self, FontId, RichText, ScrollArea};
 use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-const TEXT: Color32 = Color32::from_rgb(201, 209, 217);
-const ACCENT: Color32 = Color32::from_rgb(88, 166, 255);
-const MUTED: Color32 = Color32::from_rgb(139, 148, 158);
-const ERROR: Color32 = Color32::from_rgb(248, 81, 73);
-pub const OK: Color32 = Color32::from_rgb(63, 185, 80);
 /// Lineas maximas que se guardan en pantalla.
 const MAX_LOG: usize = 5000;
 
@@ -55,6 +50,8 @@ pub struct TerminalState {
     pred_dir: String,
     /// Comandos de un script (.ltc) pendientes, uno a la vez.
     queue: VecDeque<String>,
+    /// Codigo de salida y duracion del ultimo comando (barra de estado).
+    pub last: Option<(Option<i32>, u64)>,
 }
 
 /// Datos del comando en marcha que se guardan al terminar.
@@ -86,6 +83,7 @@ impl Default for TerminalState {
             predicted: None,
             pred_dir: String::new(),
             queue: VecDeque::new(),
+            last: None,
         }
     }
 }
@@ -160,6 +158,7 @@ impl TerminalState {
     fn save_record(&mut self, code: Option<i32>) {
         let Some(r) = self.record.take() else { return };
         let e = history::Entry { when: r.when, dir: r.dir, line: r.line, code, ms: r.start.elapsed().as_millis() as u64 };
+        self.last = Some((e.code, e.ms));
         // Si no se puede escribir el historial, el comando igualmente ya se ejecuto: no se interrumpe nada.
         let _ = history::append(&self.hist_path, &e);
         if e.ms >= 10_000 && prefs::flag("notify") {
@@ -351,7 +350,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut TerminalState) {
         if ui.small_button("Copiar salida").clicked() {
             ctx.copy_text(st.log_text());
         }
-        ui.label(RichText::new(if busy { "ejecutando…" } else { "" }).small().color(MUTED));
+        ui.label(RichText::new(if busy { "ejecutando…" } else { "" }).small().color(crate::theme::muted()));
     });
     let footer = 64.0;
     ScrollArea::vertical()
@@ -361,10 +360,10 @@ pub fn show(ui: &mut egui::Ui, st: &mut TerminalState) {
         .show(ui, |ui| {
             for e in &st.log {
                 let text = match e {
-                    Entry::Prompt(t) => RichText::new(t).font(mono.clone()).color(ACCENT).strong(),
-                    Entry::Out(t) => RichText::new(t).font(mono.clone()).color(TEXT),
-                    Entry::Err(t) => RichText::new(t).font(mono.clone()).color(ERROR),
-                    Entry::Info(t) => RichText::new(t).font(mono.clone()).color(MUTED),
+                    Entry::Prompt(t) => RichText::new(t).font(mono.clone()).color(crate::theme::accent()).strong(),
+                    Entry::Out(t) => RichText::new(t).font(mono.clone()).color(crate::theme::text()),
+                    Entry::Err(t) => RichText::new(t).font(mono.clone()).color(crate::theme::error()),
+                    Entry::Info(t) => RichText::new(t).font(mono.clone()).color(crate::theme::muted()),
                 };
                 // Texto seleccionable con el raton (y copiable con Ctrl+C).
                 ui.add(egui::Label::new(text).selectable(true));
