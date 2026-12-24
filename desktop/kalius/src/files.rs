@@ -60,6 +60,13 @@ pub fn save_snippet(dir: &Path, text: &str, ext: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// Carpeta de datos de la app (historial, alias): %LOCALAPPDATA%\GM Kalius, o la temporal si no existe.
+pub fn data_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(|p| PathBuf::from(p).join("GM Kalius"))
+        .unwrap_or_else(|| std::env::temp_dir().join("gm-kalius-data"))
+}
+
 /// Carpeta para ejecutar fragmentos pegados sin ensuciar el proyecto del usuario.
 pub fn scratch_dir() -> PathBuf {
     std::env::temp_dir().join("gm-kalius")

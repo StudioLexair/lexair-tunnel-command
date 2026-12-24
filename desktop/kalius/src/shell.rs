@@ -19,6 +19,8 @@ pub enum Route {
     Wsl(String),
     /// Comando con permiso de administrador (UAC). Prefijo `admin `.
     Admin(String),
+    /// Muestra el historial (`historial` o `historial --json`).
+    History(bool),
 }
 
 /// Verbos aprobados de PowerShell. Si la primera palabra es Verbo-Sustantivo con uno de ellos, es un cmdlet.
@@ -48,6 +50,7 @@ pub fn route(line: &str) -> Route {
         "ps" if !rest.is_empty() => return Route::PowerShell(rest.to_string()),
         "wsl" => return Route::Wsl(rest.to_string()),
         "admin" if !rest.is_empty() => return Route::Admin(rest.to_string()),
+        "historial" | "history" => return Route::History(rest.split_whitespace().any(|w| w == "--json")),
         _ => {}
     }
     if line.starts_with('$') || is_cmdlet(word) {

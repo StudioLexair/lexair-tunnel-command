@@ -19,6 +19,8 @@ enum Msg {
 /// Un comando en marcha.
 pub struct Job {
     rx: Receiver<Msg>,
+    /// Agrupa los procesos: al soltar el Job se cierra el arbol (catalogo 1.5).
+    _guard: Option<crate::jobobj::JobGuard>,
 }
 
 /// Lo que devuelve `Job::poll`.
@@ -33,6 +35,7 @@ impl Job {
         let mut cmd = build(route).ok_or_else(|| "esta linea no es un comando".to_string())?;
         cmd.current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = cmd.spawn().map_err(|e| format!("no se pudo ejecutar: {e}"))?;
+        let guard = crate::jobobj::JobGuard::attach(&child);
         let (tx, rx) = channel();
         let out = child.stdout.take().ok_or("sin salida estandar")?;
         let err = child.stderr.take().ok_or("sin salida de error")?;
@@ -49,7 +52,7 @@ impl Job {
             let code = child.wait().ok().and_then(|s| s.code());
             let _ = tx.send(Msg::Done(code));
         });
-        Ok(Job { rx })
+        Ok(Job { rx, _guard: guard })
     }
 
     /// Recoge lo que haya llegado. No bloquea.

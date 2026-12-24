@@ -75,6 +75,9 @@ pub fn input_row(ui: &mut egui::Ui, st: &mut TerminalState, mono: &egui::FontId,
                     st.input.push_str(&suffix);
                 }
             }
+            if ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::R)) {
+                st.search.open();
+            }
             if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
                 st.history_step(true);
             }

@@ -15,6 +15,12 @@ mod intake;
 mod keys;
 mod panels;
 mod risk;
+mod alias;
+mod ansi;
+mod history;
+mod hsearch;
+mod jobobj;
+mod tabs;
 mod run;
 mod session;
 mod settings;
@@ -40,7 +46,8 @@ struct App {
     started: Instant,
     section: Section,
     drawer_open: bool,
-    term: terminal::TerminalState,
+    tabs: Vec<terminal::TerminalState>,
+    active: usize,
     settings: settings::SettingsState,
 }
 
@@ -53,14 +60,22 @@ impl App {
         visuals.window_fill = SURFACE;
         visuals.selection.bg_fill = ACCENT;
         cc.egui_ctx.set_visuals(visuals);
-        let mut term = terminal::TerminalState::default();
+        let mut first = terminal::TerminalState::default();
         let mut section = Section::Inicio;
         // Abierta desde el menu del Explorador con una carpeta: empieza ahi, en la terminal.
         if let Some(dir) = start_dir {
-            term.cwd = dir;
+            first.cwd = dir;
             section = Section::Terminal;
         }
-        App { boot: Boot::start(), started: Instant::now(), section, drawer_open: false, term, settings: settings::SettingsState::default() }
+        App {
+            boot: Boot::start(),
+            started: Instant::now(),
+            section,
+            drawer_open: false,
+            tabs: vec![first],
+            active: 0,
+            settings: settings::SettingsState::default(),
+        }
     }
 
     /// Pantalla de carga: muestra cada comprobacion real conforme termina.
@@ -169,11 +184,13 @@ impl App {
             background.context_menu(|ui| self.context_menu(ui));
             ui.add_space(4.0);
             match self.section {
-                Section::Terminal => terminal::show(ui, &mut self.term),
+                Section::Terminal => tabs::show(ui, &mut self.tabs, &mut self.active),
                 Section::Ajustes => {
-                    if let Some(line) = settings::show(ui, &mut self.settings, &self.term.cwd.clone()) {
+                    if let Some(line) = settings::show(ui, &mut self.settings, &self.tabs[self.active].cwd.clone()) {
                         self.section = Section::Terminal;
-                        self.term.run_line(&line);
+                        if let Some(t) = self.tabs.get_mut(self.active) {
+                            t.run_line(&line);
+                        }
                     }
                 }
                 _ => panels::show(ui, self.section, &self.boot),
@@ -185,7 +202,9 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.boot.poll();
-        self.term.pump();
+        for t in self.tabs.iter_mut() {
+            t.pump();
+        }
         // Animacion suave mientras carga o mientras el panel se mueve.
         ctx.request_repaint_after(Duration::from_millis(33));
         if !self.boot.done {

@@ -1,6 +1,10 @@
 //! Terminal de GM Kalius: una sola consola propia. Escribes un comando, la app decide en que
 //! interprete ejecutarlo (cmd, PowerShell, WSL) y la salida aparece aqui mismo. No abre otras ventanas.
+use crate::alias;
+use crate::ansi;
 use crate::code;
+use crate::history;
+use crate::hsearch;
 use crate::dialogs::{self, Action, Pending};
 use crate::files;
 use crate::hint;
@@ -9,6 +13,7 @@ use crate::run::{Event, Job};
 use crate::shell::{self, Route};
 use eframe::egui::{self, Color32, FontId, RichText, ScrollArea};
 use std::path::PathBuf;
+use std::time::Instant;
 
 const TEXT: Color32 = Color32::from_rgb(201, 209, 217);
 const ACCENT: Color32 = Color32::from_rgb(88, 166, 255);
@@ -36,6 +41,18 @@ pub struct TerminalState {
     hist_pos: Option<usize>,
     job: Option<Job>,
     pub focus_next: bool,
+    pub search: hsearch::Search,
+    hist_path: PathBuf,
+    /// Comando en marcha, para guardarlo en el historial al terminar.
+    record: Option<Running>,
+}
+
+/// Datos del comando en marcha que se guardan al terminar.
+struct Running {
+    dir: String,
+    line: String,
+    start: Instant,
+    when: u64,
 }
 
 impl Default for TerminalState {
@@ -53,6 +70,9 @@ impl Default for TerminalState {
             hist_pos: None,
             job: None,
             focus_next: true,
+            search: hsearch::Search::default(),
+            hist_path: history::path(),
+            record: None,
         }
     }
 }
@@ -63,9 +83,10 @@ impl TerminalState {
         let Some(job) = self.job.as_mut() else { return };
         for ev in job.poll() {
             match ev {
-                Event::Line { err: false, text } => self.push(Entry::Out(text)),
-                Event::Line { err: true, text } => self.push(Entry::Err(text)),
+                Event::Line { err: false, text } => self.push(Entry::Out(ansi::strip(&text))),
+                Event::Line { err: true, text } => self.push(Entry::Err(ansi::strip(&text))),
                 Event::Done(code) => {
+                    self.save_record(code);
                     let msg = match code {
                         Some(0) => "listo".to_string(),
                         Some(c) => format!("terminó con código {c}"),
@@ -77,6 +98,14 @@ impl TerminalState {
                 }
             }
         }
+    }
+
+    /// Guarda el comando terminado en el historial persistente.
+    fn save_record(&mut self, code: Option<i32>) {
+        let Some(r) = self.record.take() else { return };
+        let e = history::Entry { when: r.when, dir: r.dir, line: r.line, code, ms: r.start.elapsed().as_millis() as u64 };
+        // Si no se puede escribir el historial, el comando igualmente ya se ejecuto: no se interrumpe nada.
+        let _ = history::append(&self.hist_path, &e);
     }
 
     fn push(&mut self, e: Entry) {
@@ -95,15 +124,17 @@ impl TerminalState {
         if line.is_empty() {
             return;
         }
+        let line = alias::expand(&line, &alias::load(&files::data_dir().join("aliases.txt")));
         self.history.push(line.clone());
         self.push(Entry::Prompt(format!("{} > {line}", self.cwd.display())));
         match shell::route(&line) {
             Route::Empty => {}
             Route::Clear => self.log.clear(),
             Route::Cd(arg) => self.change_dir(&arg),
+            Route::History(json) => self.show_history(json),
             // Administrador: nunca se ejecuta sin el dialogo de confirmacion.
             Route::Admin(cmd) => self.pending = Some(Pending::admin(cmd)),
-            route => self.run_route(route),
+            route => self.run_route(route, &line),
         }
     }
 
@@ -113,14 +144,42 @@ impl TerminalState {
         self.submit();
     }
 
-    fn run_route(&mut self, route: Route) {
+    fn run_route(&mut self, route: Route, label: &str) {
         if self.job.is_some() {
             self.push(Entry::Info("Espera a que termine el comando actual.".into()));
             return;
         }
         match Job::start(&route, &self.cwd) {
-            Ok(job) => self.job = Some(job),
+            Ok(job) => {
+                self.job = Some(job);
+                self.record = Some(Running {
+                    dir: self.cwd.display().to_string(),
+                    line: label.to_string(),
+                    start: Instant::now(),
+                    when: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0),
+                });
+            }
             Err(e) => self.push(Entry::Err(e)),
+        }
+    }
+
+    /// `historial`: ultimos 50 comandos, o todo en JSON con --json.
+    fn show_history(&mut self, json: bool) {
+        let entries = history::load(&self.hist_path);
+        if json {
+            self.push(Entry::Out(history::as_json(&entries)));
+            return;
+        }
+        if entries.is_empty() {
+            self.push(Entry::Info("Sin historial todavía.".into()));
+        }
+        let start = entries.len().saturating_sub(50);
+        for e in &entries[start..] {
+            let code = e.code.map(|c| format!(" · código {c}")).unwrap_or_default();
+            self.push(Entry::Out(format!("{}  {} > {}{code}", e.when, e.dir, e.line)));
         }
     }
 
@@ -167,7 +226,7 @@ impl TerminalState {
                     Ok(path) => match code::script_route(&path) {
                         Some(route) => {
                             self.push(Entry::Info(format!("Ejecutando {} desde {}", lang.name(), path.display())));
-                            self.run_route(route);
+                            self.run_route(route, &path.display().to_string());
                         }
                         None => self.push(Entry::Err("No hay intérprete para este lenguaje.".into())),
                     },
@@ -186,7 +245,7 @@ impl TerminalState {
             Action::RunFile(path) => match code::script_route(&path) {
                 Some(route) => {
                     self.push(Entry::Info(format!("Ejecutando {}", path.display())));
-                    self.run_route(route);
+                    self.run_route(route, &path.display().to_string());
                 }
                 None => self.push(Entry::Err("Este tipo de archivo no se puede ejecutar.".into())),
             },
@@ -209,6 +268,10 @@ impl TerminalState {
 pub fn show(ui: &mut egui::Ui, st: &mut TerminalState) {
     let ctx = ui.ctx().clone();
     intake::handle(&ctx, st);
+    if let Some(line) = hsearch::show(&ctx, &mut st.search) {
+        st.input = line;
+        st.focus_next = true;
+    }
     if let Some(action) = dialogs::show(&ctx, &mut st.pending) {
         st.apply(action);
     }
