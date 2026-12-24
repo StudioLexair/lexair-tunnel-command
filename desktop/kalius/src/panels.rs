@@ -29,8 +29,7 @@ impl Section {
     pub fn pending_phase(self) -> Option<&'static str> {
         match self {
             Section::Inicio | Section::Deteccion | Section::Terminal => None,
-            Section::Herramientas => Some("Fase C: archivos y código"),
-            Section::Ajustes => Some("Fase D: ajustes y Windows"),
+            Section::Herramientas | Section::Ajustes => None,
         }
     }
 }
@@ -52,6 +51,7 @@ pub fn show(ui: &mut egui::Ui, section: Section, boot: &Boot) {
     match section {
         Section::Inicio => inicio(ui, boot),
         Section::Deteccion => deteccion(ui, boot),
+        Section::Herramientas => archivos(ui),
         _ => {}
     }
 }
@@ -105,4 +105,14 @@ fn deteccion(ui: &mut egui::Ui, boot: &Boot) {
             ui.colored_label(WARN, n);
         }
     }
+}
+
+/// Explica que puede hacer la consola con archivos y codigo.
+fn archivos(ui: &mut egui::Ui) {
+    ui.label("En la Terminal:");
+    ui.label("• Pega código: se detecta el lenguaje y puedes ejecutarlo o guardarlo como archivo.");
+    ui.label("• Arrastra un archivo a la ventana: si es ejecutable (.exe, .bat, .ps1, .py, .js) pide confirmación con su SHA-256.");
+    ui.label("• Otros archivos se escriben como ruta entre comillas.");
+    ui.add_space(8.0);
+    ui.label(RichText::new("Lenguajes reconocidos: Python, JavaScript, PowerShell, lote de Windows y Bash.").color(MUTED));
 }

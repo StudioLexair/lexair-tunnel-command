@@ -1,16 +1,20 @@
 //! Terminal de GM Kalius: una sola consola propia. Escribes un comando, la app decide en que
 //! interprete ejecutarlo (cmd, PowerShell, WSL) y la salida aparece aqui mismo. No abre otras ventanas.
+use crate::code;
+use crate::dialogs::{self, Action, Pending};
+use crate::files;
 use crate::hint;
+use crate::intake;
 use crate::run::{Event, Job};
 use crate::shell::{self, Route};
-use eframe::egui::{self, Color32, FontId, Key, Modifiers, RichText, ScrollArea, TextEdit};
+use eframe::egui::{self, Color32, FontId, RichText, ScrollArea};
 use std::path::PathBuf;
 
 const TEXT: Color32 = Color32::from_rgb(201, 209, 217);
 const ACCENT: Color32 = Color32::from_rgb(88, 166, 255);
 const MUTED: Color32 = Color32::from_rgb(139, 148, 158);
 const ERROR: Color32 = Color32::from_rgb(248, 81, 73);
-const OK: Color32 = Color32::from_rgb(63, 185, 80);
+pub const OK: Color32 = Color32::from_rgb(63, 185, 80);
 /// Lineas maximas que se guardan en pantalla.
 const MAX_LOG: usize = 5000;
 
@@ -27,10 +31,11 @@ pub struct TerminalState {
     pub cwd: PathBuf,
     pub input: String,
     pub log: Vec<Entry>,
-    history: Vec<String>,
+    pub pending: Option<Pending>,
+    pub history: Vec<String>,
     hist_pos: Option<usize>,
     job: Option<Job>,
-    focus_next: bool,
+    pub focus_next: bool,
 }
 
 impl Default for TerminalState {
@@ -43,6 +48,7 @@ impl Default for TerminalState {
             cwd,
             input: String::new(),
             log: vec![Entry::Info("GM Kalius · escribe un comando. cmd, PowerShell y WSL se detectan solos.".into())],
+            pending: None,
             history: Vec::new(),
             hist_pos: None,
             job: None,
@@ -82,7 +88,7 @@ impl TerminalState {
     }
 
     /// Ejecuta la linea del campo de comando y la deja en el historial.
-    fn submit(&mut self) {
+    pub fn submit(&mut self) {
         let line = self.input.trim().to_string();
         self.input.clear();
         self.hist_pos = None;
@@ -95,16 +101,24 @@ impl TerminalState {
             Route::Empty => {}
             Route::Clear => self.log.clear(),
             Route::Cd(arg) => self.change_dir(&arg),
-            route => {
-                if self.job.is_some() {
-                    self.push(Entry::Info("Espera a que termine el comando actual.".into()));
-                    return;
-                }
-                match Job::start(&route, &self.cwd) {
-                    Ok(job) => self.job = Some(job),
-                    Err(e) => self.push(Entry::Err(e)),
-                }
-            }
+            route => self.run_route(route),
+        }
+    }
+
+    /// Ejecuta una linea ya preparada (por ejemplo, la instalacion de winget que el usuario aprobo).
+    pub fn run_line(&mut self, line: &str) {
+        self.input = line.to_string();
+        self.submit();
+    }
+
+    fn run_route(&mut self, route: Route) {
+        if self.job.is_some() {
+            self.push(Entry::Info("Espera a que termine el comando actual.".into()));
+            return;
+        }
+        match Job::start(&route, &self.cwd) {
+            Ok(job) => self.job = Some(job),
+            Err(e) => self.push(Entry::Err(e)),
         }
     }
 
@@ -123,7 +137,7 @@ impl TerminalState {
     }
 
     /// Flechas arriba/abajo recorren el historial de comandos.
-    fn history_step(&mut self, older: bool) {
+    pub fn history_step(&mut self, older: bool) {
         if self.history.is_empty() {
             return;
         }
@@ -141,13 +155,67 @@ impl TerminalState {
         self.hist_pos = Some(next);
         self.input = self.history[next].clone();
     }
+
+    /// Aplica la decision del usuario en un dialogo.
+    fn apply(&mut self, action: Action) {
+        match action {
+            Action::RunText(text, lang) => {
+                let dir = files::scratch_dir();
+                match files::save_snippet(&dir, &text, lang.ext()) {
+                    Ok(path) => match code::script_route(&path) {
+                        Some(route) => {
+                            self.push(Entry::Info(format!("Ejecutando {} desde {}", lang.name(), path.display())));
+                            self.run_route(route);
+                        }
+                        None => self.push(Entry::Err("No hay intérprete para este lenguaje.".into())),
+                    },
+                    Err(e) => self.push(Entry::Err(format!("No se pudo guardar el fragmento: {e}"))),
+                }
+            }
+            Action::SaveText(text, ext) => match files::save_snippet(&self.cwd, &text, ext) {
+                Ok(path) => self.push(Entry::Info(format!("Guardado en {}", path.display()))),
+                Err(e) => self.push(Entry::Err(format!("No se pudo guardar: {e}"))),
+            },
+            Action::InsertText(text) => self.input.push_str(&text),
+            Action::RunFile(path) => match code::script_route(&path) {
+                Some(route) => {
+                    self.push(Entry::Info(format!("Ejecutando {}", path.display())));
+                    self.run_route(route);
+                }
+                None => self.push(Entry::Err("Este tipo de archivo no se puede ejecutar.".into())),
+            },
+        }
+    }
+
+    /// Texto de toda la salida, para copiarlo.
+    fn log_text(&self) -> String {
+        self.log
+            .iter()
+            .map(|e| match e {
+                Entry::Prompt(t) | Entry::Out(t) | Entry::Err(t) | Entry::Info(t) => t.as_str(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
 }
 
-/// Dibuja la terminal: salida con desplazamiento, ayuda y campo de comando.
+/// Dibuja la terminal: dialogos, salida con desplazamiento y campo de comando.
 pub fn show(ui: &mut egui::Ui, st: &mut TerminalState) {
+    let ctx = ui.ctx().clone();
+    intake::handle(&ctx, st);
+    if let Some(action) = dialogs::show(&ctx, &mut st.pending) {
+        st.apply(action);
+    }
     ui.add_space(4.0);
-    let footer = 64.0;
     let mono = FontId::monospace(14.0);
+    let busy = st.job.is_some();
+    ui.horizontal(|ui| {
+        if ui.small_button("Copiar salida").clicked() {
+            ctx.copy_text(st.log_text());
+        }
+        ui.label(RichText::new(if busy { "ejecutando…" } else { "" }).small().color(MUTED));
+    });
+    let footer = 64.0;
     ScrollArea::vertical()
         .stick_to_bottom(true)
         .auto_shrink([false, false])
@@ -160,43 +228,10 @@ pub fn show(ui: &mut egui::Ui, st: &mut TerminalState) {
                     Entry::Err(t) => RichText::new(t).font(mono.clone()).color(ERROR),
                     Entry::Info(t) => RichText::new(t).font(mono.clone()).color(MUTED),
                 };
-                ui.label(text);
+                // Texto seleccionable con el raton (y copiable con Ctrl+C).
+                ui.add(egui::Label::new(text).selectable(true));
             }
         });
     hint::show(ui, &mut st.input);
-    input_row(ui, st, &mono);
-}
-
-fn input_row(ui: &mut egui::Ui, st: &mut TerminalState, mono: &FontId) {
-    let busy = st.job.is_some();
-    ui.horizontal(|ui| {
-        let prompt = if busy { "…" } else { ">" };
-        ui.label(RichText::new(format!("{} {prompt}", st.cwd.display())).font(mono.clone()).color(OK));
-        let edit = TextEdit::singleline(&mut st.input)
-            .font(mono.clone())
-            .desired_width(f32::INFINITY)
-            .hint_text("escribe un comando…");
-        let resp = ui.add(edit);
-        if st.focus_next {
-            resp.request_focus();
-            st.focus_next = false;
-        }
-        if resp.has_focus() {
-            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab)) {
-                if let Some(suffix) = hint::tab_completion(&st.input) {
-                    st.input.push_str(&suffix);
-                }
-            }
-            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowUp)) {
-                st.history_step(true);
-            }
-            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::ArrowDown)) {
-                st.history_step(false);
-            }
-        }
-        if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-            st.submit();
-            st.focus_next = true;
-        }
-    });
+    intake::input_row(ui, st, &mono, busy);
 }

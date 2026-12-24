@@ -166,3 +166,18 @@ mod tests {
         assert!(Job::start(&Route::Empty, Path::new(".")).is_err());
     }
 }
+
+/// Ejecuta un programa corto y devuelve (exito, salida). Sin ventana en Windows.
+pub fn capture(program: &str, args: &[&str]) -> Option<(bool, String)> {
+    let mut cmd = Command::new(program);
+    cmd.args(args).stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().ok()?;
+    let mut text = String::from_utf8_lossy(&out.stdout).to_string();
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    Some((out.status.success(), text))
+}

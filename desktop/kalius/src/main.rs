@@ -7,14 +7,21 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod boot;
+mod code;
+mod dialogs;
+mod files;
 mod hint;
+mod intake;
 mod keys;
 mod panels;
 mod run;
 mod session;
+mod settings;
 mod shell;
 mod suggest;
 mod terminal;
+mod deps;
+mod winint;
 
 use boot::{Boot, TOTAL_STEPS};
 use eframe::egui::{self, Color32, Pos2, RichText, Sense, Stroke, Vec2};
@@ -33,10 +40,11 @@ struct App {
     section: Section,
     drawer_open: bool,
     term: terminal::TerminalState,
+    settings: settings::SettingsState,
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, start_dir: Option<std::path::PathBuf>) -> Self {
         // Siempre tema oscuro: ignora el tema claro del sistema.
         cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
         let mut visuals = egui::Visuals::dark();
@@ -44,7 +52,14 @@ impl App {
         visuals.window_fill = SURFACE;
         visuals.selection.bg_fill = ACCENT;
         cc.egui_ctx.set_visuals(visuals);
-        App { boot: Boot::start(), started: Instant::now(), section: Section::Inicio, drawer_open: false, term: terminal::TerminalState::default() }
+        let mut term = terminal::TerminalState::default();
+        let mut section = Section::Inicio;
+        // Abierta desde el menu del Explorador con una carpeta: empieza ahi, en la terminal.
+        if let Some(dir) = start_dir {
+            term.cwd = dir;
+            section = Section::Terminal;
+        }
+        App { boot: Boot::start(), started: Instant::now(), section, drawer_open: false, term, settings: settings::SettingsState::default() }
     }
 
     /// Pantalla de carga: muestra cada comprobacion real conforme termina.
@@ -152,10 +167,15 @@ impl App {
             let background = ui.interact(ui.max_rect(), ui.id().with("background"), Sense::click());
             background.context_menu(|ui| self.context_menu(ui));
             ui.add_space(4.0);
-            if self.section == Section::Terminal {
-                terminal::show(ui, &mut self.term);
-            } else {
-                panels::show(ui, self.section, &self.boot);
+            match self.section {
+                Section::Terminal => terminal::show(ui, &mut self.term),
+                Section::Ajustes => {
+                    if let Some(line) = settings::show(ui, &mut self.settings) {
+                        self.section = Section::Terminal;
+                        self.term.run_line(&line);
+                    }
+                }
+                _ => panels::show(ui, self.section, &self.boot),
             }
         });
     }
@@ -187,7 +207,9 @@ fn main() -> eframe::Result<()> {
     };
     // Renderizado con wgpu (DirectX 12 en Windows, con respaldo por software). No depende de OpenGL 3.
     let options = eframe::NativeOptions { renderer: eframe::Renderer::Wgpu, ..options };
-    let result = eframe::run_native("GM Kalius", options, Box::new(|cc| Ok(Box::new(App::new(cc)))));
+    // Argumento opcional: carpeta desde la que se abre (menu del Explorador).
+    let start_dir = std::env::args().nth(1).map(std::path::PathBuf::from).filter(|p| p.is_dir());
+    let result = eframe::run_native("GM Kalius", options, Box::new(move |cc| Ok(Box::new(App::new(cc, start_dir)))));
     // La app de Windows no tiene consola: el error de arranque se guarda en el registro.
     if let Err(e) = &result {
         ltc_core::log::EventLog::new(boot::log_path()).write("ERROR", &format!("No se pudo abrir la ventana: {e}"));
