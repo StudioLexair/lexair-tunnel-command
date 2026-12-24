@@ -1,5 +1,7 @@
-//! Barra de ayuda de la terminal: autocompletado (Tab) y correccion con confirmacion.
-//! Solo se sugiere la primera palabra (el comando). Nada se escribe en la shell sin accion del usuario.
+//! Ayuda bajo el campo de comando: sugerencias, correccion con boton, parecidos, ayuda de opciones
+//! y prediccion por carpeta. Solo muestra texto; la correccion cambia el campo solo al pulsar el boton.
+use crate::catalog;
+use crate::paths;
 use crate::suggest;
 use eframe::egui::{self, Color32, RichText};
 
@@ -15,30 +17,50 @@ pub fn command_word(line: &str) -> Option<&str> {
     }
 }
 
-/// Texto que Tab escribe: la parte que falta del primer comando sugerido.
+/// Texto que Tab escribe para el comando: la parte que falta del primer comando sugerido.
 pub fn tab_completion(line: &str) -> Option<String> {
     let word = command_word(line)?;
     let cand = suggest::suggestions(word, 1).into_iter().next()?;
     suggest::completion_suffix(word, cand)
 }
 
-/// Muestra la sugerencia o la correccion sobre el campo de comando.
-/// La correccion solo reemplaza el texto al pulsar el boton; nunca ejecuta nada.
-pub fn show(ui: &mut egui::Ui, input: &mut String) {
-    let Some(word) = command_word(input).map(str::to_string) else {
+/// Muestra la ayuda de la linea actual. `predicted` es el comando mas usado en esta carpeta.
+pub fn show(ui: &mut egui::Ui, input: &mut String, predicted: Option<&str>) {
+    let text = input.trim().to_string();
+    if text.is_empty() {
+        if let Some(p) = predicted {
+            ui.label(RichText::new(format!("Tab: usar «{p}» (lo que más usas en esta carpeta)")).small().color(MUTED));
+        }
         return;
-    };
-    if let Some(cand) = suggest::suggestions(&word, 1).into_iter().next() {
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let argument_position = words.len() >= 2 || input.ends_with(char::is_whitespace);
+    if argument_position {
+        // Opciones de un comando conocido (-m, /all...). Las rutas las completa Tab.
+        if let Some(last) = words.last().filter(|w| (w.starts_with('-') || w.starts_with('/')) && words.len() >= 2) {
+            if let Some(h) = catalog::flag_help(words[0], last) {
+                ui.label(RichText::new(format!("{last}: {h}")).small().color(MUTED));
+            }
+        }
+        return;
+    }
+    let word = words[0];
+    if let Some(cand) = suggest::suggestions(word, 1).into_iter().next() {
         ui.label(RichText::new(format!("Tab para completar: {cand}")).small().color(MUTED));
         return;
     }
-    if let Some(fix) = suggest::correction(&word) {
+    if let Some(fix) = suggest::correction_in(word, paths::path_programs()) {
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("¿Quisiste decir «{fix}»?")).small().color(MUTED));
             if ui.small_button(RichText::new(format!("Corregir a {fix}")).color(ACCENT)).clicked() {
-                *input = fix.to_string();
+                *input = fix;
             }
         });
+        return;
+    }
+    let similar = suggest::fuzzy(word, 4);
+    if !similar.is_empty() {
+        ui.label(RichText::new(format!("Parecidos: {}", similar.join(", "))).small().color(MUTED));
     }
 }
 

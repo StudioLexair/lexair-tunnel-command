@@ -16,6 +16,8 @@ mod keys;
 mod panels;
 mod risk;
 mod alias;
+mod catalog;
+mod paths;
 mod ansi;
 mod history;
 mod hsearch;

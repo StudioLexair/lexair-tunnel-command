@@ -2,6 +2,7 @@
 //! interprete ejecutarlo (cmd, PowerShell, WSL) y la salida aparece aqui mismo. No abre otras ventanas.
 use crate::alias;
 use crate::ansi;
+use crate::catalog;
 use crate::code;
 use crate::history;
 use crate::hsearch;
@@ -45,6 +46,9 @@ pub struct TerminalState {
     hist_path: PathBuf,
     /// Comando en marcha, para guardarlo en el historial al terminar.
     record: Option<Running>,
+    /// Comando mas usado en la carpeta actual (prediccion, 2.7) y la carpeta de la que se calculo.
+    pub predicted: Option<String>,
+    pred_dir: String,
 }
 
 /// Datos del comando en marcha que se guardan al terminar.
@@ -73,6 +77,8 @@ impl Default for TerminalState {
             search: hsearch::Search::default(),
             hist_path: history::path(),
             record: None,
+            predicted: None,
+            pred_dir: String::new(),
         }
     }
 }
@@ -100,6 +106,18 @@ impl TerminalState {
         }
     }
 
+    /// Recalcula la prediccion si cambio la carpeta o el historial.
+    pub fn refresh_predicted(&mut self) {
+        let dir = self.cwd.display().to_string();
+        self.predicted = history::predict(&history::load(&self.hist_path), &dir);
+        self.pred_dir = dir;
+    }
+
+    /// Linea informativa en la salida (la usa la pestana para listar opciones de Tab).
+    pub fn note(&mut self, text: &str) {
+        self.push(Entry::Info(text.to_string()));
+    }
+
     /// Guarda el comando terminado en el historial persistente.
     fn save_record(&mut self, code: Option<i32>) {
         let Some(r) = self.record.take() else { return };
@@ -121,6 +139,8 @@ impl TerminalState {
         let line = self.input.trim().to_string();
         self.input.clear();
         self.hist_pos = None;
+        // El historial cambia con cada comando: la prediccion se recalcula al mostrar.
+        self.pred_dir.clear();
         if line.is_empty() {
             return;
         }
@@ -132,6 +152,11 @@ impl TerminalState {
             Route::Clear => self.log.clear(),
             Route::Cd(arg) => self.change_dir(&arg),
             Route::History(json) => self.show_history(json),
+            Route::Explain(text) => {
+                for l in catalog::explain(&text) {
+                    self.push(Entry::Out(l));
+                }
+            }
             // Administrador: nunca se ejecuta sin el dialogo de confirmacion.
             Route::Admin(cmd) => self.pending = Some(Pending::admin(cmd)),
             route => self.run_route(route, &line),
@@ -278,6 +303,9 @@ pub fn show(ui: &mut egui::Ui, st: &mut TerminalState) {
     ui.add_space(4.0);
     let mono = FontId::monospace(14.0);
     let busy = st.job.is_some();
+    if st.pred_dir != st.cwd.display().to_string() {
+        st.refresh_predicted();
+    }
     ui.horizontal(|ui| {
         if ui.small_button("Copiar salida").clicked() {
             ctx.copy_text(st.log_text());
@@ -301,6 +329,6 @@ pub fn show(ui: &mut egui::Ui, st: &mut TerminalState) {
                 ui.add(egui::Label::new(text).selectable(true));
             }
         });
-    hint::show(ui, &mut st.input);
+    hint::show(ui, &mut st.input, st.predicted.as_deref());
     intake::input_row(ui, st, &mono, busy);
 }

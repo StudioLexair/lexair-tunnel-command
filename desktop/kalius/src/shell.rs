@@ -21,6 +21,8 @@ pub enum Route {
     Admin(String),
     /// Muestra el historial (`historial` o `historial --json`).
     History(bool),
+    /// Explica un comando sin ejecutarlo (`explica <comando>` o `? <comando>`).
+    Explain(String),
 }
 
 /// Verbos aprobados de PowerShell. Si la primera palabra es Verbo-Sustantivo con uno de ellos, es un cmdlet.
@@ -50,6 +52,7 @@ pub fn route(line: &str) -> Route {
         "ps" if !rest.is_empty() => return Route::PowerShell(rest.to_string()),
         "wsl" => return Route::Wsl(rest.to_string()),
         "admin" if !rest.is_empty() => return Route::Admin(rest.to_string()),
+        "explica" | "?" if !rest.is_empty() => return Route::Explain(rest.to_string()),
         "historial" | "history" => return Route::History(rest.split_whitespace().any(|w| w == "--json")),
         _ => {}
     }

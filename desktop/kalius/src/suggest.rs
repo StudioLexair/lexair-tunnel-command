@@ -70,25 +70,49 @@ pub fn edit_distance(a: &str, b: &str) -> usize {
     d[n][m]
 }
 
-/// Propuesta de correccion para una palabra desconocida. None si ya es un comando conocido,
-/// si no es una palabra sencilla, o si ningun comando esta lo bastante cerca.
-pub fn correction(word: &str) -> Option<&'static str> {
+/// Propuesta de correccion para una palabra desconocida, mirando el catalogo y `extra` (programas del PATH).
+/// None si ya es conocida, si no es una palabra sencilla, o si nada esta lo bastante cerca.
+pub fn correction_in(word: &str, extra: &[String]) -> Option<String> {
     if !correctable(word) {
         return None;
     }
     let lower = word.to_ascii_lowercase();
-    let known = catalog();
-    if known.iter().any(|c| *c == lower) {
+    if catalog().iter().any(|c| *c == lower) || extra.iter().any(|c| *c == lower) {
         return None;
     }
     // Umbral: 1 error para palabras cortas, 2 para las largas. Evita correcciones absurdas.
     let max = if lower.len() <= 4 { 1 } else { 2 };
-    known
+    catalog()
         .into_iter()
-        .map(|c| (edit_distance(&lower, c), c))
+        .map(str::to_string)
+        .chain(extra.iter().cloned())
+        .map(|c| (edit_distance(&lower, &c), c))
         .filter(|(d, _)| *d <= max)
         .min_by_key(|(d, c)| (*d, c.len()))
         .map(|(_, c)| c)
+}
+
+/// Correccion solo con el catalogo.
+pub fn correction(word: &str) -> Option<String> {
+    correction_in(word, &[])
+}
+
+/// Comandos parecidos por subsecuencia de letras (p. ej. `ipcnfg` -> ipconfig). Los que empiezan igual van antes.
+pub fn fuzzy(query: &str, limit: usize) -> Vec<&'static str> {
+    let q = query.to_ascii_lowercase();
+    if q.is_empty() {
+        return Vec::new();
+    }
+    let mut hits: Vec<&'static str> = catalog().into_iter().filter(|c| *c != q && subsequence(&q, c)).collect();
+    hits.sort_by_key(|c| (!c.starts_with(&q), c.len(), *c));
+    hits.truncate(limit);
+    hits
+}
+
+/// Todas las letras de `q` aparecen en `c`, en el mismo orden.
+fn subsequence(q: &str, c: &str) -> bool {
+    let mut it = c.chars();
+    q.chars().all(|qc| it.any(|cc| cc == qc))
 }
 
 #[cfg(test)]
@@ -112,10 +136,10 @@ mod tests {
 
     #[test]
     fn corrects_typos_and_transpositions() {
-        assert_eq!(correction("gti"), Some("git"));
-        assert_eq!(correction("dri"), Some("dir"));
-        assert_eq!(correction("ipconfg"), Some("ipconfig"));
-        assert_eq!(correction("powrshell"), Some("powershell"));
+        assert_eq!(correction("gti").as_deref(), Some("git"));
+        assert_eq!(correction("dri").as_deref(), Some("dir"));
+        assert_eq!(correction("ipconfg").as_deref(), Some("ipconfig"));
+        assert_eq!(correction("powrshell").as_deref(), Some("powershell"));
     }
 
     #[test]
@@ -130,6 +154,14 @@ mod tests {
     fn far_words_are_left_alone() {
         assert_eq!(correction("miprograma"), None);
         assert_eq!(correction("xyzqq"), None);
+    }
+
+    #[test]
+    fn fuzzy_and_path_correction() {
+        assert!(fuzzy("gt", 5).contains(&"git"));
+        assert!(fuzzy("ipcnfg", 5).contains(&"ipconfig"));
+        assert_eq!(correction_in("miherr", &["miherr2".to_string()]).as_deref(), Some("miherr2"));
+        assert_eq!(correction_in("tokio", &["tokei".to_string()]).as_deref(), Some("tokei"));
     }
 
     #[test]

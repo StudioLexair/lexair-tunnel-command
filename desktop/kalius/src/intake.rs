@@ -71,9 +71,7 @@ pub fn input_row(ui: &mut egui::Ui, st: &mut TerminalState, mono: &egui::FontId,
         }
         if resp.has_focus() {
             if ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab)) {
-                if let Some(suffix) = crate::hint::tab_completion(&st.input) {
-                    st.input.push_str(&suffix);
-                }
+                complete(st);
             }
             if ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::R)) {
                 st.search.open();
@@ -90,4 +88,23 @@ pub fn input_row(ui: &mut egui::Ui, st: &mut TerminalState, mono: &egui::FontId,
             st.focus_next = true;
         }
     });
+}
+
+/// Tab: vacio = usar la prediccion; primera palabra = comando; despues = ruta (2.5).
+fn complete(st: &mut TerminalState) {
+    if st.input.trim().is_empty() {
+        if let Some(p) = st.predicted.clone() {
+            st.input = p;
+        }
+    } else if crate::hint::command_word(&st.input).is_some() {
+        if let Some(suffix) = crate::hint::tab_completion(&st.input) {
+            st.input.push_str(&suffix);
+        }
+    } else {
+        match crate::paths::tab_path(&st.input, &st.cwd) {
+            crate::paths::PathTab::Replace(line) => st.input = line,
+            crate::paths::PathTab::Many(names) => st.note(&names.join("   ")),
+            crate::paths::PathTab::Nothing => {}
+        }
+    }
 }

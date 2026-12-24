@@ -77,6 +77,17 @@ pub fn search<'a>(entries: &'a [Entry], query: &str, limit: usize) -> Vec<&'a En
     out
 }
 
+/// Comando mas usado en `dir` (empate: el mas reciente). None si no hay historial en esa carpeta.
+pub fn predict(entries: &[Entry], dir: &str) -> Option<String> {
+    let mut stats: std::collections::HashMap<&str, (usize, u64)> = std::collections::HashMap::new();
+    for e in entries.iter().filter(|e| e.dir == dir) {
+        let s = stats.entry(e.line.as_str()).or_insert((0, 0));
+        s.0 += 1;
+        s.1 = s.1.max(e.when);
+    }
+    stats.into_iter().max_by_key(|(_, (n, last))| (*n, *last)).map(|(line, _)| line.to_string())
+}
+
 /// El historial completo como JSON (para `historial --json`).
 pub fn as_json(entries: &[Entry]) -> String {
     let items: Vec<Value> = entries
@@ -115,6 +126,14 @@ mod tests {
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].line, "echo a");
         let _ = fs::remove_file(&p);
+    }
+
+    #[test]
+    fn predicts_most_used_command_in_folder() {
+        let mut all = vec![entry("git status", 1), entry("dir", 5), entry("git status", 2)];
+        all[1].dir = "C:\\otra".into();
+        assert_eq!(predict(&all, "C:\\x").as_deref(), Some("git status"));
+        assert_eq!(predict(&all, "C:\\nada"), None);
     }
 
     #[test]
