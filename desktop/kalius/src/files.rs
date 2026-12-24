@@ -27,6 +27,30 @@ pub fn sha256_hex(path: &Path) -> Option<String> {
     Some(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Estado de la firma digital (Authenticode) de un .exe, .dll, .ps1 o .msi. Solo en Windows.
+pub fn signature(path: &Path) -> Option<String> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    if !matches!(ext.as_str(), "exe" | "dll" | "ps1" | "msi") {
+        return None;
+    }
+    signature_impl(path)
+}
+
+#[cfg(windows)]
+fn signature_impl(path: &Path) -> Option<String> {
+    let p = path.display().to_string().replace('\'', "''");
+    let script = format!(
+        "$s=Get-AuthenticodeSignature -LiteralPath '{p}'; if($s.SignerCertificate){{ \"$($s.Status) | $($s.SignerCertificate.Subject)\" }} else {{ $s.Status.ToString() }}"
+    );
+    let (_, out) = crate::run::capture("powershell.exe", &["-NoProfile", "-NonInteractive", "-Command", &script])?;
+    Some(out.trim().to_string())
+}
+
+#[cfg(not(windows))]
+fn signature_impl(_path: &Path) -> Option<String> {
+    None
+}
+
 /// Guarda un fragmento pegado en `dir` con nombre unico y la extension indicada.
 pub fn save_snippet(dir: &Path, text: &str, ext: &str) -> io::Result<PathBuf> {
     fs::create_dir_all(dir)?;

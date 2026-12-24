@@ -14,6 +14,7 @@ mod hint;
 mod intake;
 mod keys;
 mod panels;
+mod risk;
 mod run;
 mod session;
 mod settings;
@@ -98,7 +99,7 @@ impl App {
                 ui.add_space(8.0);
                 let (rect, resp) = ui.allocate_exact_size(Vec2::new(32.0, 28.0), Sense::click());
                 let color = if resp.hovered() { ACCENT } else { TEXT_MUTED };
-                let stroke = Stroke::new(2.0, color);
+                let stroke = Stroke::new(2.0_f32, color);
                 for dy in [-6.0, 0.0, 6.0] {
                     let y = rect.center().y + dy;
                     ui.painter().line_segment([Pos2::new(rect.left() + 6.0, y), Pos2::new(rect.right() - 6.0, y)], stroke);
@@ -170,7 +171,7 @@ impl App {
             match self.section {
                 Section::Terminal => terminal::show(ui, &mut self.term),
                 Section::Ajustes => {
-                    if let Some(line) = settings::show(ui, &mut self.settings) {
+                    if let Some(line) = settings::show(ui, &mut self.settings, &self.term.cwd.clone()) {
                         self.section = Section::Terminal;
                         self.term.run_line(&line);
                     }

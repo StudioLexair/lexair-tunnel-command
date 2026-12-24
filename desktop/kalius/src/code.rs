@@ -135,6 +135,14 @@ pub fn script_route(path: &Path) -> Option<Route> {
     }
 }
 
+/// Scripts de texto (no binarios) donde tiene sentido buscar riesgos.
+pub fn is_script(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(),
+        Some("py" | "js" | "ps1" | "bat" | "cmd" | "sh")
+    )
+}
+
 /// Extensiones que la app acepta ejecutar al soltarlas.
 pub fn is_runnable(path: &Path) -> bool {
     script_route(path).is_some()

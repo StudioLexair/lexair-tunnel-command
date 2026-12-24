@@ -17,6 +17,8 @@ pub enum Route {
     PowerShell(String),
     /// WSL (Linux dentro de Windows).
     Wsl(String),
+    /// Comando con permiso de administrador (UAC). Prefijo `admin `.
+    Admin(String),
 }
 
 /// Verbos aprobados de PowerShell. Si la primera palabra es Verbo-Sustantivo con uno de ellos, es un cmdlet.
@@ -45,6 +47,7 @@ pub fn route(line: &str) -> Route {
         "cls" | "clear" => return Route::Clear,
         "ps" if !rest.is_empty() => return Route::PowerShell(rest.to_string()),
         "wsl" => return Route::Wsl(rest.to_string()),
+        "admin" if !rest.is_empty() => return Route::Admin(rest.to_string()),
         _ => {}
     }
     if line.starts_with('$') || is_cmdlet(word) {

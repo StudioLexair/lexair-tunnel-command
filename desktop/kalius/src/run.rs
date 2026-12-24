@@ -110,6 +110,14 @@ fn build(route: &Route) -> Option<Command> {
             c.raw_arg(line);
             c
         }
+        Route::Admin(line) => {
+            // UAC: Windows pide permiso y abre una ventana elevada. Su salida no vuelve a esta consola.
+            let inner = format!("/k {}", line).replace('\'', "''");
+            let script = format!("Start-Process -FilePath cmd.exe -ArgumentList '{inner}' -Verb RunAs");
+            let mut c = Command::new("powershell.exe");
+            c.args(["-NoProfile", "-NonInteractive", "-Command", script.as_str()]);
+            c
+        }
         _ => return None,
     };
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -120,7 +128,7 @@ fn build(route: &Route) -> Option<Command> {
 #[cfg(not(windows))]
 fn build(route: &Route) -> Option<Command> {
     match route {
-        Route::Cmd(line) | Route::PowerShell(line) | Route::Wsl(line) => {
+        Route::Cmd(line) | Route::PowerShell(line) | Route::Wsl(line) | Route::Admin(line) => {
             let mut c = Command::new("sh");
             c.args(["-c", line.as_str()]);
             Some(c)

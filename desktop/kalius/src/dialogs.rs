@@ -1,6 +1,7 @@
 //! Dialogos de confirmacion de la terminal: nada se ejecuta ni se guarda sin pulsar un boton.
 use crate::code::{self, Lang};
 use crate::files;
+use crate::risk;
 use eframe::egui::{self, Align2, Color32, RichText};
 use std::path::PathBuf;
 
@@ -12,7 +13,9 @@ pub enum Pending {
     /// Texto pegado que parece codigo (o tiene varias lineas).
     Paste { text: String, found: Option<(Lang, u8)> },
     /// Archivo soltado en la consola.
-    Drop { path: PathBuf, hash: Option<String> },
+    Drop { path: PathBuf, hash: Option<String>, signature: Option<String>, risks: Vec<String> },
+    /// Comando que pide permiso de administrador (UAC).
+    Admin { line: String },
 }
 
 /// Decision tomada en un dialogo.
@@ -21,6 +24,7 @@ pub enum Action {
     SaveText(String, &'static str),
     InsertText(String),
     RunFile(PathBuf),
+    RunAdmin(String),
 }
 
 impl Pending {
@@ -32,7 +36,19 @@ impl Pending {
 
     pub fn drop_file(path: PathBuf) -> Pending {
         let hash = files::sha256_hex(&path);
-        Pending::Drop { path, hash }
+        let signature = files::signature(&path);
+        // Solo se leen scripts de texto pequeños para buscar riesgos.
+        let risks = match std::fs::metadata(&path) {
+            Ok(m) if m.len() <= 1024 * 1024 && code::is_script(&path) => {
+                std::fs::read_to_string(&path).map(|t| risk::risks(&t)).unwrap_or_default()
+            }
+            _ => Vec::new(),
+        };
+        Pending::Drop { path, hash, signature, risks }
+    }
+
+    pub fn admin(line: String) -> Pending {
+        Pending::Admin { line }
     }
 }
 
@@ -46,7 +62,21 @@ pub fn show(ctx: &egui::Context, pending: &mut Option<Pending>) -> Option<Action
         .resizable(false)
         .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
         .show(ctx, |ui| match &p {
+            Pending::Admin { line } => {
+                ui.label(RichText::new(line.as_str()).monospace());
+                ui.label("Windows pedirá permiso de administrador (UAC).");
+                ui.label(RichText::new("El comando se abre en una ventana elevada; su salida no aparece en esta consola.").small().color(MUTED));
+                ui.horizontal(|ui| {
+                    if ui.button("Pedir permiso y ejecutar").clicked() {
+                        action = Some(Action::RunAdmin(line.clone()));
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        keep = false;
+                    }
+                });
+            }
             Pending::Paste { text, found } => {
+                risk_list(ui, &risk::risks(text));
                 match found {
                     Some((lang, pct)) => ui.label(format!("Parece {} ({pct} % de confianza).", lang.name())),
                     None => ui.label("No reconozco el lenguaje; se trata como texto."),
@@ -74,12 +104,16 @@ pub fn show(ctx: &egui::Context, pending: &mut Option<Pending>) -> Option<Action
                 });
                 ui.label(RichText::new("Revisa el código antes de ejecutarlo. Se ejecuta en la carpeta actual.").small().color(WARN));
             }
-            Pending::Drop { path, hash } => {
+            Pending::Drop { path, hash, signature, risks } => {
                 ui.label(RichText::new(path.display().to_string()).monospace());
                 match hash {
                     Some(h) => ui.label(RichText::new(format!("SHA-256: {h}")).small().monospace().color(MUTED)),
                     None => ui.label(RichText::new("SHA-256: no calculado (archivo muy grande o ilegible)").small().color(MUTED)),
                 };
+                if let Some(sig) = signature {
+                    ui.label(RichText::new(format!("Firma: {sig}")).small().color(MUTED));
+                }
+                risk_list(ui, risks);
                 ui.label("¿Ejecutar este archivo? Solo acepta si confías en su origen.");
                 ui.horizontal(|ui| {
                     if ui.button("Ejecutar").clicked() {
@@ -104,6 +138,7 @@ fn title(p: &Pending) -> &'static str {
     match p {
         Pending::Paste { .. } => "Código pegado",
         Pending::Drop { .. } => "Ejecutar archivo",
+        Pending::Admin { .. } => "Ejecutar como administrador",
     }
 }
 
@@ -117,4 +152,15 @@ fn preview(ui: &mut egui::Ui, text: &str) {
     egui::Frame::none().fill(Color32::from_rgb(13, 17, 23)).inner_margin(6.0).show(ui, |ui| {
         ui.label(RichText::new(body).monospace().small());
     });
+}
+
+/// Avisos de riesgo, si hay.
+fn risk_list(ui: &mut egui::Ui, risks: &[String]) {
+    if risks.is_empty() {
+        return;
+    }
+    ui.label(RichText::new("Atención, revisa estas líneas:").color(WARN));
+    for r in risks {
+        ui.label(RichText::new(format!("• {r}")).small().color(WARN));
+    }
 }

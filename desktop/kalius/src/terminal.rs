@@ -101,6 +101,8 @@ impl TerminalState {
             Route::Empty => {}
             Route::Clear => self.log.clear(),
             Route::Cd(arg) => self.change_dir(&arg),
+            // Administrador: nunca se ejecuta sin el dialogo de confirmacion.
+            Route::Admin(cmd) => self.pending = Some(Pending::admin(cmd)),
             route => self.run_route(route),
         }
     }
@@ -177,6 +179,10 @@ impl TerminalState {
                 Err(e) => self.push(Entry::Err(format!("No se pudo guardar: {e}"))),
             },
             Action::InsertText(text) => self.input.push_str(&text),
+            Action::RunAdmin(line) => match Job::start(&Route::Admin(line.clone()), &self.cwd) {
+                Ok(_) => self.push(Entry::Info(format!("Pedido permiso de administrador para: {line}"))),
+                Err(e) => self.push(Entry::Err(e)),
+            },
             Action::RunFile(path) => match code::script_route(&path) {
                 Some(route) => {
                     self.push(Entry::Info(format!("Ejecutando {}", path.display())));

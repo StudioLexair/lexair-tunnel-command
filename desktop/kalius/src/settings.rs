@@ -16,6 +16,7 @@ enum Confirm {
     Dep(usize),
     Explorer,
     Wt,
+    Venv,
 }
 
 #[derive(Default)]
@@ -64,7 +65,7 @@ impl SettingsState {
 }
 
 /// Dibuja la pagina. Devuelve un comando para ejecutar en la terminal, solo si el usuario lo aprobo.
-pub fn show(ui: &mut egui::Ui, st: &mut SettingsState) -> Option<String> {
+pub fn show(ui: &mut egui::Ui, st: &mut SettingsState, cwd: &std::path::Path) -> Option<String> {
     st.start();
     st.poll();
     let mut to_terminal = None;
@@ -95,6 +96,14 @@ pub fn show(ui: &mut egui::Ui, st: &mut SettingsState) -> Option<String> {
             }
         }
     }
+    ui.add_space(12.0);
+    ui.label(RichText::new("Entorno aislado").strong());
+    ui.horizontal(|ui| {
+        ui.label(format!("Crear .venv de Python en {}", cwd.display()));
+        if ui.small_button("Crear…").clicked() {
+            st.confirm = Some(Confirm::Venv);
+        }
+    });
     ui.add_space(12.0);
 
     ui.label(RichText::new("Integración con Windows (solo tu usuario, reversible)").strong());
@@ -172,6 +181,19 @@ fn confirm_dialog(ctx: &egui::Context, st: &mut SettingsState, c: Confirm) -> Op
                     if ui.button("Permitir").clicked() {
                         let exe = std::env::current_exe().unwrap_or_default();
                         st.msg = Some(result(winint::explorer_install(&exe)));
+                        close = true;
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        close = true;
+                    }
+                });
+            }
+            Confirm::Venv => {
+                ui.label("Se ejecutará en la carpeta actual:\npython -m venv .venv");
+                ui.label(RichText::new("No toca el Python global; crea una carpeta .venv en el proyecto.").small().color(MUTED));
+                ui.horizontal(|ui| {
+                    if ui.button("Permitir y ejecutar").clicked() {
+                        command = Some("python -m venv .venv".to_string());
                         close = true;
                     }
                     if ui.button("Cancelar").clicked() {
