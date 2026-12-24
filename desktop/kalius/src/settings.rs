@@ -1,7 +1,11 @@
 //! Ajustes: herramientas que faltan (instalacion con permiso, por winget) e integracion con Windows
 //! (menu del Explorador y perfil de Windows Terminal, ambos reversibles). Cada cambio pide confirmacion.
 use crate::deps::{self, DEPS};
+use crate::envpath;
+use crate::prefs;
+use crate::winext;
 use crate::winint;
+use std::path::Path;
 use eframe::egui::{self, Align2, Color32, RichText};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::thread;
@@ -17,6 +21,43 @@ enum Confirm {
     Explorer,
     Wt,
     Venv,
+    Act(Act),
+}
+
+/// Cambios de sesion, archivos y PATH. Cada uno se describe y se confirma antes de hacerse.
+#[derive(Clone, Copy)]
+pub enum Act {
+    Autostart(bool),
+    Assoc(bool),
+    SendTo(bool),
+    PathClean,
+    PathRestore,
+}
+
+impl Act {
+    pub fn describe(self) -> &'static str {
+        match self {
+            Act::Autostart(true) => "Se añadirá una entrada en HKCU (solo tu usuario) para abrir GM Kalius al iniciar sesión.",
+            Act::Autostart(false) => "Se quitará la entrada de inicio de GM Kalius.",
+            Act::Assoc(true) => "Se asociarán los archivos .ltc con GM Kalius (solo tu usuario). Si .ltc tenía otro programa, esa asociación se sustituye.",
+            Act::Assoc(false) => "Se quitará la asociación de .ltc (también la que tuvieras para ese tipo de archivo).",
+            Act::SendTo(true) => "Se creará «GM Kalius.cmd» en la carpeta Enviar a de tu usuario.",
+            Act::SendTo(false) => "Se borrará «GM Kalius.cmd» de la carpeta Enviar a.",
+            Act::PathClean => "Se quitarán las entradas repetidas del PATH del usuario. Se guarda una copia del original.",
+            Act::PathRestore => "Se volverá a escribir el PATH del usuario guardado antes de la limpieza.",
+        }
+    }
+
+    pub fn run(self, exe: &Path, cleaned: &str, raw: &str) -> Result<String, String> {
+        match self {
+            Act::Autostart(on) => winext::autostart_set(exe, on),
+            Act::Assoc(on) => winext::assoc_set(exe, on),
+            Act::SendTo(on) => winext::sendto_set(exe, on),
+            Act::PathClean if cleaned.is_empty() => Err("PATH vacío: no se modifica.".into()),
+            Act::PathClean => envpath::apply_clean(cleaned, raw),
+            Act::PathRestore => envpath::restore(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -28,6 +69,11 @@ pub struct SettingsState {
     msg: Option<String>,
     confirm: Option<Confirm>,
     started: bool,
+    autostart: bool,
+    assoc: bool,
+    sendto: bool,
+    path: Option<envpath::Report>,
+    path_raw: String,
 }
 
 impl SettingsState {
@@ -48,6 +94,11 @@ impl SettingsState {
     fn refresh_windows(&mut self) {
         self.explorer = winint::explorer_installed();
         self.wt = winint::wt_installed();
+        self.autostart = winext::autostart_on();
+        self.assoc = winext::assoc_on();
+        self.sendto = winext::sendto_on();
+        self.path_raw = envpath::user_path().unwrap_or_default();
+        self.path = (!self.path_raw.is_empty()).then(|| envpath::analyze(&self.path_raw, |p| Path::new(p).is_dir()));
     }
 
     fn poll(&mut self) {
@@ -132,6 +183,38 @@ pub fn show(ui: &mut egui::Ui, st: &mut SettingsState, cwd: &std::path::Path) ->
         }
     });
 
+    ui.add_space(12.0);
+    ui.label(RichText::new("Sesión, archivos y PATH").strong());
+    let mut notify = prefs::flag("notify");
+    if ui.checkbox(&mut notify, "Avisar al terminar comandos largos (10 s o más)").changed() {
+        st.msg = Some(match prefs::set_flag("notify", notify) {
+            Ok(()) => "Preferencia guardada.".into(),
+            Err(e) => format!("No se pudo guardar: {e}"),
+        });
+    }
+    toggle_row(ui, "Abrir al iniciar sesión", st.autostart, Act::Autostart, &mut st.confirm);
+    toggle_row(ui, "Abrir archivos .ltc con GM Kalius", st.assoc, Act::Assoc, &mut st.confirm);
+    toggle_row(ui, "«Enviar a» del explorador", st.sendto, Act::SendTo, &mut st.confirm);
+    match &st.path {
+        Some(r) => {
+            ui.label(format!("PATH del usuario: {} entradas · {} repetidas · {} no existen", r.entries, r.duplicates.len(), r.missing.len()));
+            for m in r.missing.iter().take(5) {
+                ui.label(RichText::new(format!("no existe: {m}")).small().color(WARN));
+            }
+            ui.horizontal(|ui| {
+                if !r.duplicates.is_empty() && ui.small_button("Quitar repetidas…").clicked() {
+                    st.confirm = Some(Confirm::Act(Act::PathClean));
+                }
+                if envpath::has_backup() && ui.small_button("Restaurar PATH original…").clicked() {
+                    st.confirm = Some(Confirm::Act(Act::PathRestore));
+                }
+            });
+        }
+        None => {
+            ui.label(RichText::new("No se pudo leer el PATH del usuario.").color(MUTED));
+        }
+    }
+
     if let Some(msg) = &st.msg {
         ui.add_space(10.0);
         ui.label(RichText::new(msg).color(MUTED));
@@ -201,6 +284,20 @@ fn confirm_dialog(ctx: &egui::Context, st: &mut SettingsState, c: Confirm) -> Op
                     }
                 });
             }
+            Confirm::Act(a) => {
+                ui.label(a.describe());
+                ui.horizontal(|ui| {
+                    if ui.button("Permitir").clicked() {
+                        let exe = std::env::current_exe().unwrap_or_default();
+                        let cleaned = st.path.as_ref().map(|r| r.cleaned.clone()).unwrap_or_default();
+                        st.msg = Some(result(a.run(&exe, &cleaned, &st.path_raw)));
+                        close = true;
+                    }
+                    if ui.button("Cancelar").clicked() {
+                        close = true;
+                    }
+                });
+            }
             Confirm::Wt => {
                 ui.label("Se añadirá un perfil «GM Kalius» al settings.json de Windows Terminal.\nAntes se guarda una copia del archivo original.");
                 ui.label(RichText::new("Si el archivo tiene comentarios no se modifica.").small().color(MUTED));
@@ -221,4 +318,19 @@ fn confirm_dialog(ctx: &egui::Context, st: &mut SettingsState, c: Confirm) -> Op
         st.refresh_windows();
     }
     command
+}
+
+/// Fila con estado y boton: activar (pide confirmacion) o quitar (tambien pide confirmacion).
+fn toggle_row(ui: &mut egui::Ui, label: &str, on: bool, make: fn(bool) -> Act, confirm: &mut Option<Confirm>) {
+    ui.horizontal(|ui| {
+        ui.label(label);
+        if on {
+            ui.colored_label(OK, "activo");
+            if ui.small_button("Quitar…").clicked() {
+                *confirm = Some(Confirm::Act(make(false)));
+            }
+        } else if ui.small_button("Activar…").clicked() {
+            *confirm = Some(Confirm::Act(make(true)));
+        }
+    });
 }

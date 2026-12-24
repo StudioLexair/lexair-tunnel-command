@@ -16,6 +16,10 @@ mod keys;
 mod panels;
 mod risk;
 mod alias;
+mod envpath;
+mod notify;
+mod prefs;
+mod winext;
 mod catalog;
 mod paths;
 mod ansi;
@@ -43,6 +47,12 @@ const SURFACE: Color32 = Color32::from_rgb(22, 27, 34);
 const TEXT_MUTED: Color32 = Color32::from_rgb(139, 148, 158);
 const DRAWER_WIDTH: f32 = 230.0;
 
+/// Como se abrio la app: desde una carpeta (menu del Explorador) o con un archivo.
+enum Launch {
+    Dir(std::path::PathBuf),
+    File(std::path::PathBuf),
+}
+
 struct App {
     boot: Boot,
     started: Instant,
@@ -54,7 +64,7 @@ struct App {
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, start_dir: Option<std::path::PathBuf>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, launch: Option<Launch>) -> Self {
         // Siempre tema oscuro: ignora el tema claro del sistema.
         cc.egui_ctx.set_theme(egui::ThemePreference::Dark);
         let mut visuals = egui::Visuals::dark();
@@ -65,9 +75,21 @@ impl App {
         let mut first = terminal::TerminalState::default();
         let mut section = Section::Inicio;
         // Abierta desde el menu del Explorador con una carpeta: empieza ahi, en la terminal.
-        if let Some(dir) = start_dir {
-            first.cwd = dir;
+        if let Some(launch) = launch {
             section = Section::Terminal;
+            match launch {
+                Launch::Dir(dir) => first.cwd = dir,
+                Launch::File(path) => {
+                    first.cwd = path.parent().map(std::path::PathBuf::from).unwrap_or_else(|| std::path::PathBuf::from("."));
+                    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("ltc")) {
+                        first.queue_script(&path);
+                    } else {
+                        // "Enviar a" o doble clic: la ruta queda escrita, sin ejecutar nada.
+                        first.input = format!("\"{}\"", path.display());
+                        first.focus_next = true;
+                    }
+                }
+            }
         }
         App {
             boot: Boot::start(),
@@ -230,8 +252,16 @@ fn main() -> eframe::Result<()> {
     // Renderizado con wgpu (DirectX 12 en Windows, con respaldo por software). No depende de OpenGL 3.
     let options = eframe::NativeOptions { renderer: eframe::Renderer::Wgpu, ..options };
     // Argumento opcional: carpeta desde la que se abre (menu del Explorador).
-    let start_dir = std::env::args().nth(1).map(std::path::PathBuf::from).filter(|p| p.is_dir());
-    let result = eframe::run_native("GM Kalius", options, Box::new(move |cc| Ok(Box::new(App::new(cc, start_dir)))));
+    let launch = std::env::args().nth(1).map(std::path::PathBuf::from).and_then(|p| {
+        if p.is_dir() {
+            Some(Launch::Dir(p))
+        } else if p.is_file() {
+            Some(Launch::File(p))
+        } else {
+            None
+        }
+    });
+    let result = eframe::run_native("GM Kalius", options, Box::new(move |cc| Ok(Box::new(App::new(cc, launch)))));
     // La app de Windows no tiene consola: el error de arranque se guarda en el registro.
     if let Err(e) = &result {
         ltc_core::log::EventLog::new(boot::log_path()).write("ERROR", &format!("No se pudo abrir la ventana: {e}"));
